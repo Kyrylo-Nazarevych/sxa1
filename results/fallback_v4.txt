@@ -1,0 +1,20 @@
+# Fallback build (src/config_fallback.json, define SP_NO_MULTIDRIVE; not enabled), 27 Nov 2026
+# To switch: copy src/config_fallback.json over src/config.json (test/Makefile then adds the define itself).
+
+Removed: 12 quiet heaters (einvp_8 + einvn_8 on one node), the fighting-driver pair, the coupling einvp_1 pair of
+rings X and Y (all 15 two-driver nets). Version byte reads 0x3C instead of 0x34. ERROR_ON_SYNTH_CHECKS back to true.
+
+Synthesis area (scripts/synth_area_v4.sh, results/areas_v4.txt):
+  flattened  10,736.5 um2 (full design 11,683.7)  -> -947 um2; hierarchical 11,788.8 (full 12,555.8)
+  heaters 220.2 um2 (noisy only; full 910.9), chaotic network + oddities 379.1 (full 422.9)
+
+Layout run v4fb (LibreLane 3.0.14 through tt-support-tools, first attempt): synthesis with
+ERROR_ON_SYNTH_CHECKS = true passed the Yosys synthesis-check step (0 "multiple conflicting drivers" warnings in
+02-yosys-synthesis/yosys-synthesis.log) and the flow reached step 28 (repair after global placement); the run was
+lost when the WSL machine froze (runaway cell-model simulations of the fault-injection run), and the rerun did not
+start before the machine became unresponsive again. No complete fallback layout, precheck or gate-level test.
+
+Tests of the fallback source:
+  self-checking Verilog testbench, behavioural cells: TB RESULT: PASS 247 checks (phase 4)   (scripts/sim.sh behav 4, SIMDEFS=-DSP_NO_MULTIDRIVE)
+  self-checking Verilog testbench, PDK cell models (earlier source state, before the review fixes): PASS 211 checks
+  cocotb test with FALLBACK=1: not run

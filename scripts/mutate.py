@@ -59,7 +59,7 @@ def prep(mid, edits):
 
 def run(mid, d, mode):
     env = dict(os.environ)
-    wall = 1500
+    wall = int(os.environ.get("WALL", "1500"))
     if mode == "cells":
         env["CELLS"] = "yes"
         env["SKIP_WRAP"] = "1"    # the 65,500-clock wrap is checked in the RTL run
@@ -68,9 +68,16 @@ def run(mid, d, mode):
     env["PWD"] = tdir        # the Makefile finds src/ through $(PWD)
     subprocess.run(["make", "clean"], cwd=tdir, capture_output=True)
     try:
-        r = subprocess.run(["make"], cwd=tdir, env=env, capture_output=True, text=True, timeout=wall)
-        out = r.stdout + r.stderr
-    except subprocess.TimeoutExpired as e:
+        # memory cap per run: a fault that closes a zero-delay loop makes the simulator grow without bound (one such
+        # run froze the WSL machine); the cap turns it into a crash, which counts as caught like a hang
+        lim = int(os.environ.get("MEM_KB", "1500000"))
+        pr = subprocess.Popen(["bash", "-c", f"ulimit -v {lim}; make"], cwd=tdir, env=env, stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, text=True, start_new_session=True)
+        out, _ = pr.communicate(timeout=wall)
+    except subprocess.TimeoutExpired:
+        import signal
+        os.killpg(pr.pid, signal.SIGKILL)       # the whole group: the simulator too, not only make
+        pr.communicate()
         open(log, "w").write("TIMEOUT\n")
         return mid, mode, "HANG (wall-clock limit): caught", []
     open(log, "w").write(out)
@@ -78,6 +85,8 @@ def run(mid, d, mode):
     fails = re.findall(r"\*\* test\.(\w+)\s+FAIL", out)
     first = re.findall(r"FAIL ([^\n]{0,110})", out)
     if "TESTS=" not in out:
+        if "results.xml" in out and ("Error" in out or "Killed" in out or "memory" in out.lower()):
+            return mid, mode, "simulator crashed (memory cap, runaway loop): caught", [out[-200:]]
         return mid, mode, "ERROR: the test did not run", [out[-300:]]
     return mid, mode, ("caught by " + ", ".join(fails)) if fails else "MISSED", first[:2]
 
