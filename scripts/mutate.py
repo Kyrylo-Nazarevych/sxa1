@@ -10,6 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 OUT = os.path.join(ROOT, "out", "mut")
 M = [
+    ("M00", "no fault (baseline: must pass)", []),
     ("M01", "osc mux: sources 23/24 (coupled X/Y) swapped", [("sp_core.v", "osc_y, osc_x, osc_lw", "osc_x, osc_y, osc_lw")]),
     ("M02", "SEL_A and SEL_B chain fields swapped", [("sp_core.v", "sel_a    = cfg[5:1]", "sel_a    = cfg[10:6]"),
                                                      ("sp_core.v", "sel_b    = cfg[10:6]", "sel_b    = cfg[5:1]")]),
@@ -61,7 +62,7 @@ def run(mid, d, mode):
     wall = 1500
     if mode == "cells":
         env["CELLS"] = "yes"
-        env["COCOTB_TEST_FILTER"] = r"^(?!.*test_counter_wrap)"    # the wrap is checked in the RTL run
+        env["SKIP_WRAP"] = "1"    # the 65,500-clock wrap is checked in the RTL run
     log = os.path.join(d, f"{mode}.log")
     tdir = os.path.join(d, "test")
     env["PWD"] = tdir        # the Makefile finds src/ through $(PWD)
@@ -86,7 +87,7 @@ if __name__ == "__main__":
     desc = {m[0]: m[1] for m in M}
     jobs = [(mid, prep(mid, e)) for mid, _, e in M if mid in sel]
     with ThreadPoolExecutor(max_workers=int(os.environ.get('JOBS', '3'))) as ex:
-        res = list(ex.map(lambda a: run(*a), [(mid, d, mode) for mid, d in jobs for mode in ("rtl", "cells")]))
+        res = list(ex.map(lambda a: run(*a), [(mid, d, mode) for mid, d in jobs for mode in os.environ.get("MODES", "rtl cells").split()]))
     for mid, mode, head, first in res:
         print(f"{mid} {mode:5s} | {desc[mid]} | {head}")
         for f in first:

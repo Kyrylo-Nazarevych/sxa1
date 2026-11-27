@@ -279,7 +279,7 @@ async def test_counters(dut):
     c.done()
 
 
-@cocotb.test()
+@cocotb.test(skip=os.environ.get("SKIP_WRAP", "") == "1")     # SKIP_WRAP: local fault-injection runs only
 async def test_counter_wrap(dut):
     """A gate longer than the rest of 2^16: differences modulo 65,536."""
     h, _ = await start(dut)

@@ -174,6 +174,7 @@ for (c, p), nn in fpins.items():
         fg_all[nn].add((c, p))
 
 split, extra_prot, multi = [], [], []
+read_buffered = []
 n_readers = [0]
 buffered = []
 inserted_types = defaultdict(int)
@@ -190,7 +191,14 @@ for snet, members in sg.items():
         else:
             buffered.append((snet, sorted(fnets, key=str)[:4]))
         continue
-    is_prot = any(c in prot for c, p in members) or "pk_" in snet
+    # protected: a pk_* net, or a net with a protected cell's input on it.  The output net of a protected reader
+    # (e.g. a leaky node's reader, rdn) carries only the read path: buffering it is allowed (counted below)
+    is_prot = any(c in prot and p not in OUTPUTS for c, p in members) or "pk_" in snet
+    if not is_prot and any(c in prot for c, p in members) and fnets:
+        fn0 = next(iter(fnets))
+        src0 = {(c, p) for (c, p), nn in spins.items() if nn == snet}
+        if any(not re.fullmatch(r"_\d+_", c) for (c, p) in fg_all.get(fn0, ()) if (c, p) not in src0):
+            read_buffered.append(snet)
     if not is_prot or not fnets:
         continue
     fn = next(iter(fnets))
@@ -218,6 +226,9 @@ print(f"Protected nets split over several final nets: {len(split)}")
 for x in split[:10]:
     print("  SPLIT", x)
 print(f"Protected nets read by synthesised logic (the read path, expected): {n_readers[0]}")
+print(f"Read-path output nets of protected readers buffered by the flow (allowed): {len(read_buffered)}")
+for x in read_buffered[:10]:
+    print("  read path buffered", x)
 print(f"Protected nets with cells inserted by the flow: {len(extra_prot)}")
 for snet, fn, extra in extra_prot[:30]:
     print(f"  {snet}: " + ", ".join(f"{c}.{p} ({fcells.get(c, '?')})" for c, p in extra[:6]))

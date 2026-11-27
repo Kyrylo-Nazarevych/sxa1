@@ -1,0 +1,47 @@
+M01 netcheck | osc mux: sources 23/24 (coupled X/Y) swapped | MISSED
+M01 rtl   | osc mux: sources 23/24 (coupled X/Y) swapped | caught by test_ring_sources
+M02 netcheck | SEL_A and SEL_B chain fields swapped | MISSED
+M02 rtl   | SEL_A and SEL_B chain fields swapped | caught by test_statistics, test_stat_direction_and_beat_retiming
+M03 netcheck | quiet-heater field off by one (cfg[42:40]) | MISSED
+M03 rtl   | quiet-heater field off by one (cfg[42:40]) | caught by test_enable_map
+M04 netcheck | counter bit 15 never toggles | MISSED
+M04 rtl   | counter bit 15 never toggles | caught by test_counter_wrap, test_ring_sources
+M05 netcheck | ring enable polarity inverted | MISSED
+M05 rtl   | ring enable polarity inverted | caught by test_beat, test_reset_state, test_ring_sources, test_enable_map, test_stat_direction_and_beat_retiming, test_reset_short
+M06 netcheck | quiet heater enable polarity inverted | MISSED
+M06 rtl   | quiet heater enable polarity inverted | MISSED
+M07 netcheck | quiet heater groups rotated | MISSED
+M07 rtl   | quiet heater groups rotated | caught by test_enable_map
+M08 netcheck | DIV_A top select bit not connected | MISSED
+M08 rtl   | DIV_A top select bit not connected | caught by test_dividers
+M09 netcheck | gate synchroniser removed | MISSED
+M09 rtl   | gate synchroniser removed | caught by test_gate_sync
+M10 netcheck | raw-pin bit select reversed | MISSED
+M10 rtl   | raw-pin bit select reversed | caught by test_raw_bits
+M11 netcheck | statistics counts 1-to-0 transitions | MISSED
+M11 rtl   | statistics counts 1-to-0 transitions | caught by test_stat_direction_and_beat_retiming
+M12 netcheck | beat flop not retimed on the raw pin | MISSED
+M12 rtl   | beat flop not retimed on the raw pin | caught by test_stat_direction_and_beat_retiming
+M13 netcheck | chain one flop longer (64) | MISSED
+M13 rtl   | chain one flop longer (64) | caught by test_chain, test_reset_short, test_reset_clock_stopped
+M14 netcheck | noisy heaters not stopped by BYP | MISSED
+M14 rtl   | noisy heaters not stopped by BYP | caught by test_reset_state, test_enable_map
+M15 netcheck | leaky variants 1 and 2 readers swapped | caught: SIGNATURE leaky variant 1 readers: ['nor4_1'] expected ['nand4_1']
+M15 rtl   | leaky variants 1 and 2 readers swapped | MISSED
+M16 netcheck | reset does not open the chain clock gate | MISSED
+M16 rtl   | reset does not open the chain clock gate | caught by test_identity, test_chain, test_reset_state
+M17 netcheck | ring bypass not forced while shifting / in reset | MISSED
+M17 rtl   | ring bypass not forced while shifting / in reset | caught by test_reset_state, test_reset_clock_stopped
+M18 rtl   | Galois ring tap moved (stage 2 -> 3) | MISSED
+M19 netcheck | fighting driver B data from driver A's bit | MISSED
+M19 rtl   | fighting driver B data from driver A's bit | caught by test_oddities
+M20 netcheck | glitch flag trip parity wrong | MISSED
+M20 rtl   | glitch flag trip parity wrong | caught by test_delay_line
+M21 netcheck | latch force value inverted (force inputs swapped) | MISSED
+M21 rtl   | latch force value inverted (force inputs swapped) | caught by test_latches
+M22 netcheck | counter A/B bytes visible while GATE = 1 | MISSED
+M22 rtl   | counter A/B bytes visible while GATE = 1 | caught by test_counters
+M23 netcheck | AG_MODE bits swapped | MISSED
+M23 rtl   | AG_MODE bits swapped | caught by test_aggressor
+M24 netcheck | delay-line pre-delay select inverted | MISSED
+M24 rtl   | delay-line pre-delay select inverted | caught by test_delay_line
