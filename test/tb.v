@@ -60,6 +60,13 @@ module tb ();
                         // enable pin; noisy heaters, chaotic network, threshold inverter: gated by the bypass)
   wire       p_bsrc;   // ring 0's bypass input (board clock / 2 while the loop is open): 0 = static
   wire       p_aggr;   // the aggressor level (AG_MODE) as the long-wire aggressor buffers see it
+  wire [24:0] p_handq;  // Q of the 24 delay-line capture flops and GCLK of the chain's clock gate (hand cells,
+                        // whose escaped names the simulator cannot look up from cocotb): test_flops_known
+`ifdef GL_TEST
+  assign p_handq = {user_project.\u_core.u_chain.u_icg.u_icg .GCLK, user_project.\u_core.g_dl.u_dl.g_c[23].u_cap .Q, user_project.\u_core.g_dl.u_dl.g_c[22].u_cap .Q, user_project.\u_core.g_dl.u_dl.g_c[21].u_cap .Q, user_project.\u_core.g_dl.u_dl.g_c[20].u_cap .Q, user_project.\u_core.g_dl.u_dl.g_c[19].u_cap .Q, user_project.\u_core.g_dl.u_dl.g_c[18].u_cap .Q, user_project.\u_core.g_dl.u_dl.g_c[17].u_cap .Q, user_project.\u_core.g_dl.u_dl.g_c[16].u_cap .Q, user_project.\u_core.g_dl.u_dl.g_c[15].u_cap .Q, user_project.\u_core.g_dl.u_dl.g_c[14].u_cap .Q, user_project.\u_core.g_dl.u_dl.g_c[13].u_cap .Q, user_project.\u_core.g_dl.u_dl.g_c[12].u_cap .Q, user_project.\u_core.g_dl.u_dl.g_c[11].u_cap .Q, user_project.\u_core.g_dl.u_dl.g_c[10].u_cap .Q, user_project.\u_core.g_dl.u_dl.g_c[9].u_cap .Q, user_project.\u_core.g_dl.u_dl.g_c[8].u_cap .Q, user_project.\u_core.g_dl.u_dl.g_c[7].u_cap .Q, user_project.\u_core.g_dl.u_dl.g_c[6].u_cap .Q, user_project.\u_core.g_dl.u_dl.g_c[5].u_cap .Q, user_project.\u_core.g_dl.u_dl.g_c[4].u_cap .Q, user_project.\u_core.g_dl.u_dl.g_c[3].u_cap .Q, user_project.\u_core.g_dl.u_dl.g_c[2].u_cap .Q, user_project.\u_core.g_dl.u_dl.g_c[1].u_cap .Q, user_project.\u_core.g_dl.u_dl.g_c[0].u_cap .Q};
+`else
+  assign p_handq = 25'd0;
+`endif
 `ifdef GL_TEST
 `ifdef SP_NO_MULTIDRIVE
   assign p_on[0] = 1'b0;   // quiet heater 0: absent in the fallback build

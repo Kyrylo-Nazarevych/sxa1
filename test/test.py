@@ -15,6 +15,7 @@
 # reported as skipped in results.xml.  CELLS=yes (local only) runs the RTL with the same cell models: it behaves as
 # the gate level and is used for the fault-injection runs.
 import os
+import re
 
 import cocotb
 from cocotb.clock import Clock
@@ -106,11 +107,11 @@ class Host:
             self.uio = (self.uio & ~0x3) | ((w >> k) & 1) | 0x2
             self.dut.uio_in.value = self.uio
             await Timer(10, unit="ns")
-            b = v(self.dut.uo_out)
-            if b is None:
+            b = str(self.dut.uo_out.value)[-1]    # only bit 0 (chain output) of the status byte
+            if b not in "01":
                 known = False
             else:
-                rb |= (b & 1) << k
+                rb |= int(b) << k
         await RisingEdge(self.dut.clk)       # the last bit is taken on this edge
         await Timer(5, unit="ns")
         if keep_shift:                       # CFG_SHIFT stays 1, clk high, 5 ns after the edge
@@ -137,8 +138,7 @@ class Host:
         await RisingEdge(self.dut.clk)
         await Timer(10, unit="ns")
         self.set_uio(2, 1)
-        await ClockCycles(self.dut.clk, n)
-        await Timer(10, unit="ns")
+        await Timer(n * CLK_NS, unit="ns")   # n clock edges later, at the same phase (no Python work per edge)
         self.set_uio(2, 0)
         await ClockCycles(self.dut.clk, 8)
 
@@ -697,7 +697,8 @@ async def test_reset_state(dut):
     h.uio &= ~0x3
     dut.uio_in.value = h.uio
     await Timer(19, unit="ns")
-    c.eq("reset asserted: chain output (bit 62, an asynchronously reset bit) reads 0", (v(dut.uo_out) or 1) & 1, 0)
+    st = str(dut.uo_out.value)
+    c.eq(f"reset asserted: chain output (bit 62, an asynchronously reset bit) reads 0 (status byte {st})", st[-1], "0")
     x = v(dut.p_on)
     c.eq("reset asserted, chain still full: every structure off", x, 0)
     if x:
@@ -740,17 +741,17 @@ async def test_flops_known(dut):
         if not dn.startswith("sky130_fd_sc_hd__"):
             continue
         cell = dn[len("sky130_fd_sc_hd__"):]
-        if cell.startswith(("df", "dl", "sdf", "edf")):
+        if re.match(r"(df|dlx|dlr|dlclkp|sdf|edf)", cell):     # flops, latches, clock gate (not dlygate)
             pin = "GCLK" if cell.startswith("dlclkp") else "Q"
             n += 1
-            try:
-                q = getattr(inst, pin)
-            except AttributeError:
-                unknown.append(f"{inst._name} ({cell}): no {pin}")
-                continue
+            if inst._name.startswith("\\") or "." in inst._name:
+                continue                      # hand cells with escaped names: checked through tb.p_handq below
+            q = getattr(inst, pin)
             if not q.value.is_resolvable:
                 unknown.append(f"{inst._name} ({cell}) = {q.value}")
-    dut._log.info(f"{n} flip-flops and clock gates found in the netlist")
+    hq = dut.p_handq.value
+    c.eq("delay-line capture flops and the chain's clock gate known (tb.p_handq)", hq.is_resolvable, True)
+    dut._log.info(f"{n} flip-flops and clock gates found in the netlist; hand cells {hq}")
     c.true("flops found in the netlist", n > 100, f"{n}")
     c.eq("flops still unknown after the reset", unknown[:20], [])
     c.done()
@@ -1051,7 +1052,8 @@ async def test_reset_clock_stopped(dut):
     await reset_checks(dut, c, "clock stopped, in reset")
     dut.ui_in.value = R_ST
     await Timer(15, unit="ns")
-    c.eq("clock stopped, in reset: chain output (bit 62, reset asynchronously) reads 0", (v(dut.uo_out) or 0) & 1, 0)
+    c.eq("clock stopped, in reset: chain output (bit 62, reset asynchronously) reads 0 (status byte)",
+         str(dut.uo_out.value)[-1], "0")
     dut.rst_n.value = 1
     await Timer(200, unit="ns")
     await reset_checks(dut, c, "clock stopped, after the reset (CFG_SHIFT still 1: bypass)", en=False)
@@ -1086,9 +1088,10 @@ def cell_map(dut):
     return out
 
 
-@cocotb.test(skip=not STRUCT)
+@cocotb.test(skip=not GATES)
 async def test_structure(dut):
-    """Cell-model RTL and gate level: structural signature of the experiments that logic cannot tell apart - the
+    """Gate level only (the simulator does not list every element of a generate array in the cell-model RTL; there
+    scripts/netcheck.py --signature checks the same on the elaborated source): structural signature of the experiments that logic cannot tell apart - the
     leaky-node reader of each variant (inv_1, nand4_1, nor4_1, inv_1), the Galois ring's tap positions (xnor2_1 at
     stages 2, 4, 5, 7), the stage cells and counts of every ring, the latch cells."""
     import re

@@ -141,6 +141,14 @@ def emit(exprs, bsrc, aggr, eexprs=None):
 
 
 w("  wire       p_aggr;   // the aggressor level (AG_MODE) as the long-wire aggressor buffers see it")
+w("  wire [24:0] p_handq;  // Q of the 24 delay-line capture flops and GCLK of the chain's clock gate (hand cells,")
+w("                        // whose escaped names the simulator cannot look up from cocotb): test_flops_known")
+w("`ifdef GL_TEST")
+w("  assign p_handq = {" + ref("u_chain.u_icg.u_icg", "GCLK", "gl") + ", " +
+  ", ".join(ref(f"g_dl.u_dl.g_c[{i}].u_cap", "Q", "gl") for i in range(23, -1, -1)) + "};")
+w("`else")
+w("  assign p_handq = 25'd0;")
+w("`endif")
 w("`ifdef GL_TEST")
 emit(gl, ref("u_rings.g_r[0].g_on.u_ring.g_conv.pk_hd", "A1", "gl"), ref("g_lw.u_lwire.pk_al0", "A", "gl"), egl)
 w("`elsif SP_CELLS")

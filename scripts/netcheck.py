@@ -2,6 +2,7 @@
 """Structural check of a laid-out netlist against the source.
 
    python3 netcheck.py <src dir> <final netlist .pnl.v or .nl.v> [run dir] [phase]
+   python3 netcheck.py <src dir> --signature [defines]     only the structural signature of the elaborated source
 
 1. Elaborates the source with Yosys (flattened, no optimisation) and lists every hand-instantiated
    sky130_fd_sc_hd cell (instance name and type) and the connectivity of every pin of those cells.
@@ -26,7 +27,10 @@ if phase is None and run:
     nomd = 'SP_NO_MULTIDRIVE' in cfg
 else:
     probe = nomd = False
-phase = phase or "1"
+phase = phase or "4"
+SIG_ONLY = net == "--signature"
+if SIG_ONLY:
+    nomd = "SP_NO_MULTIDRIVE" in " ".join(sys.argv[3:])
 YOSYS = os.path.expanduser("~/oss-cad-suite/bin/yosys")
 
 OUTPUTS = {"X", "Y", "Z", "Q", "Q_N", "HI", "LO"}
@@ -40,6 +44,45 @@ def norm(n):
     if n.startswith("\\"):
         n = n[1:]
     return n.strip()
+
+
+def signature(cells, md=True):
+    """Fixed expectations (not taken from the source) for structures that logic simulation cannot tell apart:
+    leaky-node reader per variant, Galois-ring taps, the stage cells and counts of every ring, ring 11's loads,
+    long-wire and coupled-ring lengths, latch cells, heater cells.  Returns a list of findings."""
+    c = {n: t.replace("sky130_fd_sc_hd__", "") for n, t in cells.items()}
+    bad = []
+
+    def chk(what, got, exp):
+        if got != exp:
+            bad.append(f"{what}: {got} expected {exp}")
+    for var, exp in enumerate(["inv_1", "nand4_1", "nor4_1", "inv_1"]):
+        chk(f"leaky variant {var} readers", sorted({t for n, t in c.items()
+            if re.search(rf"u_leak\.g_v\[{var}\]\.u_lk\.g_n\[\d+\]\..*pk_r$", n)}), [exp])
+    garo = {int(m.group(1)): t for n, t in c.items() for m in [re.search(r"u_garo\.g_st\[(\d+)\]\..*pk_c$", n)] if m}
+    chk("Galois ring stage cells", [garo.get(i) for i in range(10)],
+        ["xnor2_1" if i in (2, 4, 5, 7) else "inv_1" for i in range(10)])
+    types = {0: "inv_1", 1: "nand2_1", 2: "nor2_1", 3: "nand4_1", 4: "nor4_1", 5: "dlygate4sd3_1", 6: "clkdlybuf4s50_1",
+             7: "einvp_1", 8: "xor2_1", 9: "maj3_1", 10: "nand4_1", 11: "nor4_1", 14: "inv_1"}
+    rt = [0, 0, 3, 9, 1, 2, 4, 5, 6, 7, 8, 14, 10, 11, 0, 0]
+    rl = [28, 28, 10, 8, 20, 14, 4, 3, 3, 16, 8, 10, 10, 4, 28, 20]
+    for r in range(16):
+        st = [t for n, t in c.items() if re.search(rf"u_rings\.g_r\[{r}\]\.g_on\.u_ring\.g_\w+\.g_st\[\d+\]\.(.*\.)?pk_c$", n)]
+        chk(f"ring {r} stage cells", (sorted(set(st)), len(st)), ([types[rt[r]]], rl[r]))
+    ld = [t for n, t in c.items() if re.search(r"u_rings\.g_r\[11\]\..*pk_ld$", n)]
+    chk("ring 11 stage loads", (sorted(set(ld)), len(ld)), (["inv_8"], 10))
+    for name, pat, n in (("long-wire victim stages", r"u_lwire\.u_v\.g_conv\.g_st\[\d+\]\..*pk_c$", 24),
+                         ("coupled ring X stages", r"u_odd\.g_st\[\d+\]\.pk_cx$", 24),
+                         ("coupled ring Y stages", r"u_odd\.g_st\[\d+\]\.pk_cy$", 24),
+                         ("ageing ring stages", r"u_age\.g_r\[\d+\]\.u_ring\.g_conv\.g_st\[\d+\]\..*pk_c$", 72)):
+        chk(name, len([1 for k in c if re.search(pat, k)]), n)
+    nl = [t for n, t in c.items() if re.search(r"u_lat\.u_(st|os)\.g_c\[\d+\]\..*pk_[ab]$", n)]
+    chk("latch cells", (sorted(set(nl)), len(nl)), (["nand3_1"], 80))
+    hp = sorted(t for n, t in c.items() if re.search(r"u_qh\.pk_h[pn]$", n))
+    chk("quiet heater drivers", hp, (["einvn_8"] * 12 + ["einvp_8"] * 12) if md else [])
+    nh = sorted(t for n, t in c.items() if re.search(r"u_nh\.pk_n[e12]$", n))
+    chk("noisy heater cells", nh, ["inv_4"] * 16 + ["nand2_4"] * 8)
+    return bad
 
 
 def parse(path):
@@ -75,7 +118,17 @@ if r.returncode:
     print(r.stdout[-2000:], r.stderr[-2000:])
     sys.exit(1)
 scells, spins = parse(elab)
+sig = signature(scells, not nomd)
+print(f"STRUCTURE SIGNATURE (source): {'PASS' if not sig else 'FINDINGS'}")
+for s in sig:
+    print("  SIGNATURE", s)
+if SIG_ONLY:
+    sys.exit(1 if sig else 0)
 fcells, fpins = parse(net)
+fsig = signature(fcells, not nomd)
+print(f"STRUCTURE SIGNATURE (final netlist): {'PASS' if not fsig else 'FINDINGS'}")
+for s in fsig:
+    print("  SIGNATURE", s)
 
 prot = {n for n in scells if "pk_" in n.split(".")[-1] or ".pk_" in n or n.startswith("pk_")}
 print(f"phase {phase}: source has {len(scells)} hand-instantiated cells ({len(prot)} protected pk_*), "
@@ -193,5 +246,5 @@ for n, t in fcells.items():
         cls["synthesised / resizer logic"] += 1
 for k, v in sorted(cls.items()):
     print(f"  {k:32s} {v}")
-ok = not missing and not changed and not split and not extra_prot
+ok = not missing and not changed and not split and not extra_prot and not sig and not fsig
 print("\nSTRUCTURAL CHECK:", "PASS" if ok else "FINDINGS (see above)")

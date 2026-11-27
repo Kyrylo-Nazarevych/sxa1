@@ -304,7 +304,7 @@ module tb_selfcheck;
     check("FLIP 1: node 0 right after the write", uo_out[0], 1'b0);
     n = 0;
     while (uio_out[7] == 1'b0 && n < 200) begin @(posedge clk); n = n + 1; end
-    check("FLIP 1: node flips after 2.0 us (50 +- 1 cycles)", (n >= 49 && n <= 51), 1);
+    check("FLIP 1: node flips 2 clocks + 2.0 us after the write (52 +- 1 cycles)", (n >= 51 && n <= 53), 1);
     $display("leaky flip seen on the raw pin after %0d cycles", n);
     repeat (10) @(posedge clk);
     rd(R_LEAK, r8); check("FLIP 1: variant 0 nodes 1", r8[1:0], 2'b11);

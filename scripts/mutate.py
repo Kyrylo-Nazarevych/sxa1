@@ -64,6 +64,7 @@ def run(mid, d, mode):
         env["COCOTB_TEST_FILTER"] = r"^(?!.*test_counter_wrap)"    # the wrap is checked in the RTL run
     log = os.path.join(d, f"{mode}.log")
     tdir = os.path.join(d, "test")
+    env["PWD"] = tdir        # the Makefile finds src/ through $(PWD)
     subprocess.run(["make", "clean"], cwd=tdir, capture_output=True)
     try:
         r = subprocess.run(["make"], cwd=tdir, env=env, capture_output=True, text=True, timeout=wall)
@@ -76,7 +77,7 @@ def run(mid, d, mode):
     fails = re.findall(r"\*\* test\.(\w+)\s+FAIL", out)
     first = re.findall(r"FAIL ([^\n]{0,110})", out)
     if "TESTS=" not in out:
-        return mid, mode, "did not run (compile error?): caught", [out[-300:]]
+        return mid, mode, "ERROR: the test did not run", [out[-300:]]
     return mid, mode, ("caught by " + ", ".join(fails)) if fails else "MISSED", first[:2]
 
 
@@ -84,9 +85,16 @@ if __name__ == "__main__":
     sel = sys.argv[1:] or [m[0] for m in M]
     desc = {m[0]: m[1] for m in M}
     jobs = [(mid, prep(mid, e)) for mid, _, e in M if mid in sel]
-    with ThreadPoolExecutor(max_workers=4) as ex:
+    with ThreadPoolExecutor(max_workers=int(os.environ.get('JOBS', '3'))) as ex:
         res = list(ex.map(lambda a: run(*a), [(mid, d, mode) for mid, d in jobs for mode in ("rtl", "cells")]))
     for mid, mode, head, first in res:
         print(f"{mid} {mode:5s} | {desc[mid]} | {head}")
         for f in first:
             print("        " + f)
+    # structural signature of the elaborated mutated source (scripts/netcheck.py --signature, also run on every
+    # layout): catches what logic simulation cannot see
+    for mid, d in jobs:
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "netcheck.py"), os.path.join(d, "src"),
+                            "--signature"], capture_output=True, text=True)
+        f = [l.strip() for l in r.stdout.splitlines() if "SIGNATURE " in l and "STRUCTURE" not in l]
+        print(f"{mid} netcheck | {desc[mid]} | " + ("caught: " + f[0] if r.returncode else "MISSED"))

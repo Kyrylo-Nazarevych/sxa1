@@ -33,6 +33,12 @@ module tt_um_kyrylo_nazarevych_sense (
 );
 `ifdef SP_PROBE
   sp_core #(.PHASE(`SP_PHASE), .EN_MD(`SP_MD), .EN_ODD(1), .EN_CH(1), .EN_GARO(1), .EN_STAT(1)) u_core (
+`elsif SP_NOC1
+  // area fallback 1 (lead's order): without the chaotic network and the oddities
+  sp_core #(.PHASE(`SP_PHASE), .EN_MD(`SP_MD), .EN_CH(0), .EN_ODD(0)) u_core (
+`elsif SP_NOC
+  // area fallback 2: also without the Galois ring and the statistics mode
+  sp_core #(.PHASE(`SP_PHASE), .EN_MD(`SP_MD), .EN_CH(0), .EN_ODD(0), .EN_GARO(0), .EN_STAT(0)) u_core (
 `elsif SP_NO15A
   sp_core #(.PHASE(`SP_PHASE), .EN_MD(`SP_MD), .EN_GARO(0), .EN_STAT(0)) u_core (
 `else
