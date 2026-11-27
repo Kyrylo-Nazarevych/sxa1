@@ -296,3 +296,19 @@ Proposal from another session, assessed by the lead and adopted in a changed for
 **What to expect** **(ESTIMATED: from the published injection-locking results on plain ring oscillators and from thermal-noise scaling)**: a clear collapse of the transition rate when a plain ring locks to the clock, an aggressor or outside radio-frequency pickup; little direct effect of temperature on the randomness itself (thermal noise grows only with the square root of absolute temperature), so this is an interference and lock detector and a random-generator characterisation, not a thermometer.
 
 **Area:** about 100 µm² more than section 15's table. It is Class C: first to go if the measured total is too large.
+
+## 16. As built (version 3, commit `992f534`)
+
+Figures from the study agent's runs; the lead read `results\areas_v3.txt`, `results\layout_v3_p4_manualplace.txt` and `results\sim_results_v3.txt` and they match.
+
+**Area, flattened synthesis:** phase 1: 4,453 µm²; phase 2: 7,971; phase 3: 9,661; phase 4 (everything, with section 15a): 10,301 µm², 90 % of the 11,500 µm² comfortable limit. Read-out 5,071 (hierarchical) against a target of 4,500; nothing had to be cut.
+
+**Layout of the full design (phase 4), LibreLane 3.0.14 through the Tiny Tapeout tools:** utilisation 75.2 %; routing, Magic DRC, LVS and antenna all 0; no antenna diodes inserted; setup slack +2.78 ns (slow corner), hold slack +0.020 ns (fast corner, worst); 350 max-slew warnings on protected nets with undersized drivers; structural check passes (955 hand-instantiated cells present, nothing inserted on protected nets, all 15 two-driver nets intact); gate-level test 211/211 on the unpowered netlist with flops started at 0; local Tiny Tapeout precheck passed.
+
+**Unusual cells:** quiet heaters, fighting drivers, self-timed ring, floating nodes and the GHz heater rings all survive the flow. The quiet heaters need `ERROR_ON_SYNTH_CHECKS: false`, because Yosys reports two enabled drivers on one net as an error. Whether the platform's own build accepts that setting is **(DON'T KNOW)** until one run of its CI.
+
+**Placement achieved (steered):** inverter ring and NAND4 ring centroids 2.2 µm apart; NAND4 and NOR4 rings 3.5 µm apart; quiet heater groups at 17.7, 70.5 and 137.0 µm from the thermometer pair; noisy groups at 32.7 and 107.5 µm.
+
+**Deviations from sections 4 and 15, accepted by the lead:** one read multiplexer for bytes and scan (`ui_in[4:0]` selects the byte, `ui_in[7:5]` the bit for the raw pin); configuration chain of 63 flops on a gated clock, cleared by holding reset for at least 63 clocks; oscillators bypassed while the chain shifts and during reset; heaters switched per group (3 quiet + 2 noisy bits), not per unit; all leaky nodes written together from one pin; divided outputs ÷32 to ÷4096; board-clock test source is clock ÷ 2; statistics mode samples at clock ÷ 2, so bias = 2B ÷ C. Pin and chain map: `docs\REGISTERS.md`.
+
+**Open before it can be submitted:** undersized drivers on the latch and leaky-node control nets; hold margin at the fast corner is only 0.02 ns; the gate-level test must pass the way the platform's CI runs it (powered netlist, flops starting unknown), which the counters without reset do not allow yet; repository files for the platform (workflows, `info.yaml`, `docs/info.md`, cocotb test); an independent review; one CI run.
