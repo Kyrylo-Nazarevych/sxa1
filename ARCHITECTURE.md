@@ -281,3 +281,18 @@ Circuit simulation: about $0.20 **(ESTIMATED by the agent: price × time)**; mac
 Limit: 11,500 µm² comfortable, 12,500 borderline, by flattened synthesis; the layout decides.
 
 **Build order (replaces section 12 phases 1 to 4).** Phase 1: read-out, 4 rings, 2 quiet and 2 noisy heater units, 8 leaky nodes, the beat flop. Phase 2: all Class A. Phase 3: Class B. Phase 4: Class C while it fits. Each phase is synthesised, tested and laid out before the next.
+
+### 15a. Random-source channel (added to version 3)
+
+Proposal from another session, assessed by the lead and adopted in a changed form.
+
+**Adopted.**
+
+1. **Statistics of any sampled bit stream, using the existing counters.** The beat flop's output (rule 6) gets two more connections into the oscillator multiplexers: its rising edges as a source for counter A (number of 0-to-1 transitions), and the board clock gated by it as a source for counter B (number of 1s). With counter C counting the clock in the same gate, bias = B ÷ C and transition rate = A ÷ C. Cost: a few gates and two multiplexer inputs. This works with the demo board alone, at the full clock rate, for every source the beat flop can sample.
+2. **One of the two chaotic networks becomes a Galois ring oscillator** (an inverter chain with XOR feedback taps, the published "GARO" form), with an enable that breaks the loop. It replaces an ad hoc network of the same size, so the area does not change, and its results can be compared with published work.
+
+**Not adopted as proposed.** A chaotic ring as the main detector of interference. A plain ring locks to an injected frequency more easily than a chaotic one, which is what makes the chaotic one a good random generator and a poorer detector. The detector is therefore a plain ring sampled by the clock; the Galois ring is the contrast case.
+
+**What to expect** **(ESTIMATED: from the published injection-locking results on plain ring oscillators and from thermal-noise scaling)**: a clear collapse of the transition rate when a plain ring locks to the clock, an aggressor or outside radio-frequency pickup; little direct effect of temperature on the randomness itself (thermal noise grows only with the square root of absolute temperature), so this is an interference and lock detector and a random-generator characterisation, not a thermometer.
+
+**Area:** about 100 µm² more than section 15's table. It is Class C: first to go if the measured total is too large.
