@@ -81,7 +81,7 @@ module tb;
 `else
   localparam PROBE = 0;
 `endif
-  localparam E_AGE = (PH >= 2), E_DL = (PH >= 2), E_LAT = (PH >= 3), E_LCMP = (PH >= 3) || PROBE, E_LW = (PH >= 3);
+  localparam E_AGE = (PH >= 2), E_DL = (PH >= 2), E_LAT = (PH >= 3), E_LCMP = 0, E_LW = (PH >= 3);
   localparam E_CH = (PH >= 4), E_ODD = (PH >= 4) || PROBE;
   localparam [15:0] RMASK = (E_NR >= 16) ? 16'hFFFF : ((16'd1 << E_NR) - 1);
   localparam [11:0] QMASK = (E_NQH >= 12) ? 12'hFFF : ((12'd1 << E_NQH) - 1);
@@ -98,7 +98,8 @@ module tb;
       8'h0F: rmask = QMASK[7:0];
       8'h10: rmask = {4'd0, QMASK[11:8]};
       8'h11: rmask = NMASK;
-      8'h12: rmask = 8'h3F;
+      8'h12: rmask = 8'h7F;
+      8'h1B: rmask = E_DL ? 8'h03 : 8'h00;
       8'h13: rmask = E_LAT ? 8'h0F : 8'h00;
       8'h14: rmask = E_LCMP ? 8'h7F : 8'h00;
       8'h15: rmask = E_LCMP ? 8'h03 : 8'h00;
@@ -156,7 +157,7 @@ module tb;
     wr(8'h02, 8'h0D); rd(8'h02, r8); check("CTRL 0D", r8, 8'h0D);
     wr(8'h02, 8'h08);
     pat[0] = 8'h55; pat[1] = 8'hAA; pat[2] = 8'hFF;
-    for (i = 8'h04; i <= 8'h1A; i = i + 1) begin
+    for (i = 8'h04; i <= 8'h1B; i = i + 1) begin
       if (i != 8'h09 && i != 8'h0A && i != 8'h13) begin
         for (k = 0; k < 3; k = k + 1) begin
           wr(i, pat[k]);
@@ -176,7 +177,7 @@ module tb;
     wr(8'h0B, 8'h0F);   // watchdog at its longest for the following tests
 
     // ------------------------------------------------------------ 3. self-ending gate, test input on A and B
-    wr(8'h05, 8'h01); wr(8'h06, 8'h01);   // A and B: test input (!clk)
+    wr(8'h05, 8'h01); wr(8'h06, 8'h01);   // A and B: test input (board clock / 2)
     wr(8'h04, 8'd10);                     // gate ends when C reaches 2^10
     wr(8'h02, 8'h09);                     // GSRC = self, BYP
     div_a_rises = 0; div_b_rises = 0;
@@ -189,10 +190,10 @@ module tb;
     rd(8'h0A, r8); check("gate closed", r8[1:0], 2'b10);
     check("ready pin high", uio_out[7], 1'b1);
     rd24(8'h26, vc); check("C self-ending 2^10", vc, 24'd1024);
-    rd24(8'h20, va); check("A test input", va, 24'd1024);
-    rd24(8'h23, vb); check("B test input", vb, 24'd1024);
-    check("raw A rises (/16)", div_a_rises, 1024 / 16);
-    check("raw B rises (/32)", div_b_rises, 1024 / 32);
+    rd24(8'h20, va); check("A test input", va, 24'd512);
+    rd24(8'h23, vb); check("B test input", vb, 24'd512);
+    check("raw A rises (/16)", div_a_rises, 512 / 16);
+    check("raw B rises (/32)", div_b_rises, 512 / 32);
 
     // ------------------------------------------------------------ 4. ring bypass: every ring is a path of known count
     // (bypass source = board clock / 2: a 2^8-cycle gate gives 128)
@@ -217,8 +218,8 @@ module tb;
       wr(8'h16, 8'h01); wr(8'h19, 8'h70);
       wr(8'h05, E_LW ? 8'd22 : 8'd1); wr(8'h06, E_ODD ? 8'd24 : 8'd1);
       wr(8'h03, 8'h02); repeat (300) @(posedge clk);
-      rd24(8'h20, va); check("A long-wire bypass", va, E_LW ? 24'd128 : 24'd256);
-      rd24(8'h23, vb); check("B coupled ring bypass", vb, E_ODD ? 24'd128 : 24'd256);
+      rd24(8'h20, va); check("A long-wire bypass", va, 24'd128);
+      rd24(8'h23, vb); check("B coupled ring bypass", vb, 24'd128);
       wr(8'h16, 8'h00); wr(8'h19, 8'h00);
     end
     wr(8'h0C, 8'h00); wr(8'h0D, 8'h00);
@@ -233,8 +234,8 @@ module tb;
     #10 uio_in[3] = 1'b0;
     repeat (10) @(posedge clk);
     rd24(8'h26, vc); check("C pin gate 300", vc, 24'd300);
-    rd24(8'h20, va); check("A pin gate 300", va, 24'd300);
-    rd24(8'h23, vb); check("B pin gate 300", vb, 24'd300);
+    rd24(8'h20, va); check("A pin gate 300", va, 24'd150);
+    rd24(8'h23, vb); check("B pin gate 300", vb, 24'd150);
 
     // ------------------------------------------------------------ 6. STOP command
     wr(8'h02, 8'h09); wr(8'h04, 8'd20);
@@ -245,7 +246,7 @@ module tb;
     rd24(8'h26, vc);
     repeat (50) @(posedge clk);
     rd24(8'h26, va); check("C still after STOP", va, vc);
-    rd24(8'h20, vb); check("A equals C after STOP", vb, vc);
+    rd24(8'h20, vb); check("A = C/2 after STOP", (2 * vb + 1 >= vc) && (2 * vb <= vc + 1), 1'b1);
 
     // ------------------------------------------------------------ 7. scan read of nodes and latches
     wr(8'h12, 8'h1F);                     // all leaky nodes written with 1 (write held)
@@ -319,8 +320,7 @@ module tb;
     rise_cyc = -1;
 `ifdef SP_BEHAV
     dut.u_core.u_leak.g_v[0].u_lk.decay_ns = 3000.0;
-    dut.u_core.u_leak.g_v[0].u_lk.decay_to = 1'b1;
-    wr(8'h12, 8'h00);                     // release at 0: the node flips to 1 after 3 us
+    wr(8'h12, 8'h40);                     // release at 0 with FLIP: data input opposite, the node drifts to 1 after 3 us
 `else
     wr(8'h12, 8'h11);                     // write 1: the node flips now
 `endif
@@ -353,28 +353,39 @@ module tb;
 
     // ------------------------------------------------------------ 10. stream mode
     if (E_DL) begin
-      wr(8'h17, 8'h80 | 8'd21);           // launch on, trip tap 21
+      // behavioural line: 24 x 1.3 ns pre-delay + 0.5 ns per tap, 40 ns clock -> taps 0..16 reached
+      wr(8'h1B, 8'h01);                   // pre-delay tap 24, rising-edge capture
+      wr(8'h17, 8'h80 | 8'd16);           // launch on, trip tap 16
       wr(8'h03, 8'h10);
       for (k = 0; k < 4; k = k + 1) begin
-        wr(8'h17, 8'h80 | (k << 5) | 8'd21);
+        wr(8'h17, 8'h80 | (k << 5) | 8'd16);
         wr(8'h02, 8'h0A);                 // STREAM (+BYP)
         repeat (4) @(posedge clk); #5
 `ifdef SP_BEHAV
-        check("stream window", {k[3:0], uo_out}, {k[3:0], (k < 2) ? 8'hFF : (k == 2) ? 8'h3F : 8'h00});
+        check("stream window", {k[3:0], uo_out}, {k[3:0], (k < 2) ? 8'hFF : (k == 2) ? 8'h01 : 8'h00});
 `else
         check("stream window", {k[3:0], uo_out}, {k[3:0], 8'hFF});
 `endif
         wr(8'h02, 8'h08);
       end
-      rd(8'h0A, r8); check("no glitch at tap 21", r8[4], 1'b0);
+      rd(8'h0A, r8); check("no glitch at tap 16", r8[4], 1'b0);
 `ifdef SP_BEHAV
-      rd24(8'h2C, vt); check("code 23:0", vt, 24'h3FFFFF);
-      wr(8'h17, 8'h80 | 8'd22);
-      rd(8'h0A, r8); check("glitch at tap 22", r8[4], 1'b1);
+      rd24(8'h2C, vt); check("code 23:0 (pre 24)", vt, 24'h01FFFF);
+      wr(8'h17, 8'h80 | 8'd17);
+      rd(8'h0A, r8); check("glitch at tap 17", r8[4], 1'b1);
+      wr(8'h1B, 8'h00);                   // pre-delay tap 18: every tap reached
+      repeat (3) @(posedge clk);
+      rd24(8'h2D, vt); check("code 31:8 (pre 18)", vt, 24'hFFFFFF);
+      wr(8'h1B, 8'h03);                   // tap 24, falling-edge capture: 20 ns, nothing reached
+      repeat (3) @(posedge clk);
+      rd24(8'h2C, vt); check("code 23:0 (falling edge)", vt, 24'h000000);
+`else
+      wr(8'h1B, 8'h03);                   // falling-edge capture, zero-delay line: everything reached
+      repeat (3) @(posedge clk);
+      rd24(8'h2C, vt); check("code 23:0 (falling edge)", vt, 24'hFFFFFF);
 `endif
-      wr(8'h17, 8'h00);
-      wr(8'h03, 8'h10);
-    end else begin
+      wr(8'h17, 8'h00); wr(8'h1B, 8'h00);
+      wr(8'h03, 8'h10);    end else begin
       wr(8'h02, 8'h0A); repeat (2) @(posedge clk); #5 check("stream without sampler", uo_out, 8'hFF);
       wr(8'h02, 8'h08);
     end

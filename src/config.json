@@ -12,6 +12,8 @@
   "SYNTH_EXCLUDED_CELL_FILE": "dir::synth_exclude_small.cells",
   "PNR_EXCLUDED_CELL_FILE": "dir::pnr_exclude.cells",
   "MAX_FANOUT_CONSTRAINT": 16,
+  "PL_RESIZER_HOLD_SLACK_MARGIN": 0,
+  "GRT_RESIZER_HOLD_SLACK_MARGIN": 0,
 
   "//": "Flow constraints plus: tri-state enable arcs disabled, delay-line capture flops false paths (sense.sdc).",
   "PNR_SDC_FILE": "dir::sense.sdc",
@@ -19,6 +21,9 @@
 
   "//": "Every hand-placed structure cell and net is named pk_* (src/sp_cells.v): the resizer may not resize, remove or buffer them.",
   "RSZ_DONT_TOUCH_RX": "pk_",
+
+  "//": "The quiet heater (einvp_8 + einvn_8 on one node, both enabled) is a net with two drivers: Yosys check reports 'multiple conflicting drivers' and the checker stops the flow by default. Allowed here (first skeleton v2 build, run p1v2).",
+  "ERROR_ON_SYNTH_CHECKS": false,
 
   "//": "Linter off for the layout trial (rings, one-gate loops and multi-driver nets are intentional); not linted in this trial.",
   "RUN_LINTER": 0,

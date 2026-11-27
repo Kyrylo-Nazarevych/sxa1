@@ -210,35 +210,28 @@ module sp_ageset #(
 endmodule
 
 module sp_qheats #(
-    parameter NU = 2,
-    parameter NC = 2,
-    parameter SIZE = 4
+    parameter NU = 2
 ) (
     input wire [11:0] en
 );
   genvar u;
   generate
     for (u = 0; u < NU; u = u + 1) begin : g_u
-      sp_qheat #(.NC(NC), .SIZE(SIZE)) u_qh (.en(en[u]));
+      sp_qheat u_qh (.en(en[u]));
     end
   endgenerate
   wire _unused = &{1'b0, en};
 endmodule
 
 module sp_nheats #(
-    parameter NU = 2,
-    parameter NS = 4,
-    parameter NF = 2
+    parameter NU = 2
 ) (
-    input wire [7:0] en,
-    input wire       byp,
-    input wire       bsrc,
-    input wire       clk
+    input wire [7:0] en
 );
   genvar u;
   generate
     for (u = 0; u < NU; u = u + 1) begin : g_u
-      sp_nheat #(.NS(NS), .NF(NF)) u_nh (.en(en[u]), .byp(byp), .bsrc(bsrc), .clk(clk));
+      sp_nheat u_nh (.en(en[u]));
     end
   endgenerate
   wire _unused = &{1'b0, en};
@@ -251,6 +244,7 @@ module sp_leakarr #(
 ) (
     input  wire [3:0]  we,
     input  wire        val,
+    input  wire        flip,    // 0: after the write hold the writer's data at the value, 1: set it opposite
     input  wire        aggr,
     output wire [63:0] q
 );
@@ -258,8 +252,8 @@ module sp_leakarr #(
   generate
     for (v = 0; v < 4; v = v + 1) begin : g_v
       wire [NPV-1:0] qv;
-      sp_leak #(.VAR(v), .N(NPV), .DECAY_NS((DECAY_NS == 0) ? 0 : DECAY_NS + 100 * v), .DECAY_TO(v % 2)) u_lk (
-          .we(we[v]), .val(val), .aggr(aggr), .q(qv));
+      sp_leak #(.VAR(v), .N(NPV), .DECAY_NS((DECAY_NS == 0) ? 0 : DECAY_NS + 100 * v)) u_lk (
+          .we(we[v]), .dat(val ^ (~we[v] & flip)), .aggr(aggr), .q(qv));
       if (NPV < 16) begin : g_pad
         assign q[16*v+:16] = {{(16 - NPV){1'b0}}, qv};
       end else begin : g_full
@@ -296,25 +290,25 @@ module sp_core #(
     parameter NNH     = (PHASE >= 2) ? 8 : 2,      // noisy heater units
     parameter NLEAK   = (PHASE >= 3) ? 16 : 2,     // leaky nodes per variant (4 variants)
     parameter EN_LAT  = (PHASE >= 3) ? 1 : 0,      // latch arrays
-    parameter EN_LCMP = (PHASE >= 3) ? 1 : 0,      // leakage comparator
+    parameter EN_LCMP = 0,                         // leakage comparator: removed in architecture v2 (kept off)
     parameter EN_LW   = (PHASE >= 3) ? 1 : 0,      // long-wire pair
     parameter EN_CH   = (PHASE >= 4) ? 1 : 0,      // chaotic networks
     parameter EN_ODD  = (PHASE >= 4) ? 1 : 0,      // oddities
     // structure sizes (placeholders until the circuit-simulation study reports)
-    parameter QH_NC   = 2,                         // NANDs per quiet heater unit
-    parameter QH_SIZE = 4,                         // their drive strength
-    parameter NH_NS   = 4,                         // stages of a noisy heater ring (after the head)
-    parameter NH_NF   = 2,                         // toggle flops per noisy heater unit
-    parameter AGE_N   = 14,                        // stages of an ageing ring
+    parameter AGE_N   = 28,                        // stages of an ageing ring (inv_1, after the head)
     parameter LEAK_DECAY_NS = 0,                   // behavioural model only
     parameter LCMP_DECAY_NS = 0,                   // behavioural model only
-    // ring set: type, stages after the head, behavioural period (ps); ring r in bits [r*w +: w]
-    //   0 ref A (inv), 1 ref B (inv), 2 self-timed, 3 nand2, 4 nor2, 5 nand4, 6 nor4, 7 dlygate4sd3, 8 dlymetal6s2s,
-    //   9 einvp, 10 xor2, 11 long-wire inv, 12 starved einvn_0, 13 starved a2111oi_0, 14 inv, 15 spare inv
-    parameter [16*4-1:0]  RTYPES = {4'd0, 4'd0, 4'd11, 4'd10, 4'd0, 4'd8, 4'd7, 4'd6, 4'd5, 4'd4, 4'd3, 4'd2, 4'd1,
-                                    4'd9, 4'd0, 4'd0},
-    parameter [16*5-1:0]  RLENS  = {5'd6, 5'd10, 5'd6, 5'd6, 5'd6, 5'd10, 5'd10, 5'd6, 5'd6, 5'd8, 5'd8, 5'd10,
-                                    5'd10, 5'd8, 5'd14, 5'd14},
+    // ring set (architecture v2, section 7 and 13: about 0.65 x the 250 MHz stage counts, for 350-400 MHz typical):
+    // type, stages after the head (the head mux2i_1 is the enable gate and one inversion: inverting types use an
+    // even count, so the loop has an odd number of inversions), behavioural period (ps); ring r in bits [r*w +: w]
+    //   0 ref A (inv_1 28), 1 ref B (inv_1 28), 2 nand4 tied (10), 3 self-timed (8), 4 nand2 tied (20),
+    //   5 nor2 tied (14), 6 nor4 tied (4), 7 dlygate4sd3 (3), 8 clkdlybuf4s50 (3), 9 einvp (16), 10 xor2 (8),
+    //   11 long-wire inv (6), 12 starved nand4 one input (10), 13 starved nor4 one input (4), 14 inv_1 (28), 15 spare inv_1 (20)
+    // Thermometer pair: inverter ring (0, or 14) with the nand4 ring 2; supply pair: nand4 ring 2 with nor4 ring 6.
+    parameter [16*4-1:0]  RTYPES = {4'd0, 4'd0, 4'd11, 4'd10, 4'd0, 4'd8, 4'd7, 4'd6, 4'd5, 4'd4, 4'd2, 4'd1,
+                                    4'd9, 4'd3, 4'd0, 4'd0},
+    parameter [16*5-1:0]  RLENS  = {5'd20, 5'd28, 5'd4, 5'd10, 5'd6, 5'd8, 5'd16, 5'd3, 5'd3, 5'd4, 5'd14, 5'd20,
+                                    5'd8, 5'd10, 5'd28, 5'd28},
     parameter [16*16-1:0] RPER   = {16'd2500, 16'd3300, 16'd9000, 16'd8000, 16'd2600, 16'd4500, 16'd4100,
                                     16'd7000, 16'd6000, 16'd5500, 16'd4800, 16'd4200, 16'd3800, 16'd5000,
                                     16'd4010, 16'd4000}
@@ -370,12 +364,13 @@ module sp_core #(
   reg [3:0]  age_en;    // 0E
   reg [11:0] qheat;     // 0F, 10
   reg [7:0]  nheat;     // 11
-  reg [5:0]  leak;      // 12: [3:0] write enables per variant, [4] value, [5] aggressor toggling
+  reg [6:0]  leak;      // 12: [3:0] write enables per variant, [4] value, [5] aggressor toggling, [6] FLIP
   reg [3:0]  latctl;    // 13
   reg [6:0]  lc_pull;   // 14
   reg [1:0]  lc_ctl;    // 15: [0] write enable, [1] value
   reg [2:0]  lwire;     // 16: [0] victim ring enable, [2:1] aggressor mode
   reg [7:0]  dlcfg;     // 17: [4:0] trip tap, [6:5] window, [7] launch enable
+  reg [1:0]  dlcfg2;    // 1B: [0] pre-delay tap 24 (else 18), [1] capture on the falling edge
   reg [1:0]  chaos;     // 18
   reg [6:0]  odd;       // 19
   reg [7:0]  scratch;   // 1A
@@ -388,9 +383,9 @@ module sp_core #(
   always @(posedge clk) begin
     if (rst) begin
       ctrl <= 4'd0; gbit <= 5'd0; sel_a <= 5'd0; sel_b <= 5'd0; divsel <= 8'd0; scan <= 8'd0; wdcfg <= 4'd0;
-      ring_en <= 16'd0; age_en <= 4'd0; qheat <= 12'd0; nheat <= 8'd0; leak <= 6'd0;
+      ring_en <= 16'd0; age_en <= 4'd0; qheat <= 12'd0; nheat <= 8'd0; leak <= 7'd0;
       latctl <= EN_LAT ? 4'hF : 4'h0;
-      lc_pull <= 7'd0; lc_ctl <= 2'd0; lwire <= 3'd0; dlcfg <= 8'd0; chaos <= 2'd0; odd <= 7'd0;
+      lc_pull <= 7'd0; lc_ctl <= 2'd0; lwire <= 3'd0; dlcfg <= 8'd0; dlcfg2 <= 2'd0; chaos <= 2'd0; odd <= 7'd0;
       scratch <= 8'd0;
       clr_q <= 1'b0; start_q <= 1'b0; stop_q <= 1'b0; arm_q <= 1'b0; clrf_q <= 1'b0;
       wd_trip <= 1'b0;
@@ -412,12 +407,13 @@ module sp_core #(
           8'h0C: ring_en[7:0]  <= d & RMASK[7:0];
           8'h0D: ring_en[15:8] <= d & RMASK[15:8];
           8'h0E: age_en  <= EN_AGE ? d[3:0] : 4'd0;
-          8'h12: leak    <= d[5:0];
+          8'h12: leak    <= d[6:0];
           8'h13: latctl  <= EN_LAT ? d[3:0] : 4'd0;
           8'h14: lc_pull <= EN_LCMP ? d[6:0] : 7'd0;
           8'h15: lc_ctl  <= EN_LCMP ? d[1:0] : 2'd0;
           8'h16: lwire   <= EN_LW ? d[2:0] : 3'd0;
           8'h17: dlcfg   <= EN_DL ? d : 8'd0;
+          8'h1B: dlcfg2  <= EN_DL ? d[1:0] : 2'd0;
           8'h18: chaos   <= EN_CH ? d[1:0] : 2'd0;
           8'h19: odd     <= EN_ODD ? d[6:0] : 7'd0;
           8'h1A: scratch <= d;
@@ -459,12 +455,14 @@ module sp_core #(
   wire clr_ab = clr_q | rst_q;
 
   // oscillator sources (fixed slots, absent blocks read 0):
-  //   0: 0, 1: !clk (test input), 2-17: ring set, 18-21: ageing rings, 22: long-wire victim, 23-24: coupled pair,
+  //   0: 0, 1: !bsrc (test input: board clock / 2 from a flop on the falling edge; the clock net itself made STA and
+  //   CTS treat counters A and B as clk-domain flops: clock trees on osc_a/osc_b and 1,400 um2 of hold buffers in the
+  //   first skeleton build), 2-17: ring set, 18-21: ageing rings, 22: long-wire victim, 23-24: coupled pair,
   //   25-26: chaotic networks, 27-31: 0
   wire [15:0] osc_r;
   wire [3:0]  osc_age;
   wire        osc_lw, osc_x, osc_y, osc_ch0, osc_ch1;
-  wire [31:0] osc_src = {5'd0, osc_ch1, osc_ch0, osc_y, osc_x, osc_lw, osc_age, osc_r, ~clk, 1'b0};
+  wire [31:0] osc_src = {5'd0, osc_ch1, osc_ch0, osc_y, osc_x, osc_lw, osc_age, osc_r, ~bsrc, 1'b0};
   wire        osc_a, osc_b;
   localparam [31:0] OMASK = {5'd0, {2{EN_CH != 0}}, {2{EN_ODD != 0}}, EN_LW != 0, {4{EN_AGE != 0}}, RMASK, 2'b10};
   sp_omux #(.MASK(OMASK)) u_omux (.src_i(osc_src), .sel_a(sel_a), .sel_b(sel_b), .osc_a(osc_a), .osc_b(osc_b));
@@ -500,10 +498,10 @@ module sp_core #(
   endgenerate
 
   if (NQH > 0) begin : g_qh
-    sp_qheats #(.NU(NQH), .NC(QH_NC), .SIZE(QH_SIZE)) u_qheat (.en(qheat & {12{~byp}}));  // BYP stops every free-running loop
+    sp_qheats #(.NU(NQH)) u_qheat (.en(qheat));
   end
   if (NNH > 0) begin : g_nh
-    sp_nheats #(.NU(NNH), .NS(NH_NS), .NF(NH_NF)) u_nheat (.en(nheat), .byp(byp), .bsrc(bsrc), .clk(clk));
+    sp_nheats #(.NU(NNH)) u_nheat (.en(nheat & {8{~byp}}));  // BYP stops every free-running loop
   end
 
   // toggle at clk/2 for aggressors, and a second one on the falling edge as the ring bypass source (the clock
@@ -513,7 +511,7 @@ module sp_core #(
 
   wire [63:0] leak_q;
   sp_leakarr #(.NPV(NLEAK), .DECAY_NS(LEAK_DECAY_NS)) u_leak (
-      .we(leak[3:0]), .val(leak[4]), .aggr(leak[5] & tog), .q(leak_q));
+      .we(leak[3:0]), .val(leak[4]), .flip(leak[6]), .aggr(leak[5] & tog), .q(leak_q));
 
   wire [63:0] lat_q;
   generate
@@ -562,7 +560,7 @@ module sp_core #(
   wire        glitch;
   generate
     if (EN_DL) begin : g_dl
-      sp_dline u_dl (.clk(clk), .rst(rst), .en(dlcfg[7]), .trip(dlcfg[4:0]), .clrflag(clrf_q), .code(dl_code),
+      sp_dline u_dl (.clk(clk), .rst(rst), .en(dlcfg[7]), .sel24(dlcfg2[0]), .fall(dlcfg2[1]), .trip(dlcfg[4:0]), .clrflag(clrf_q), .code(dl_code),
                      .glitch(glitch));
     end else begin : g_nodl
       assign dl_code = 32'hFFFF_FFFF;
@@ -608,7 +606,7 @@ module sp_core #(
       8'h0F: rd = qheat[7:0];
       8'h10: rd = {4'd0, qheat[11:8]};
       8'h11: rd = nheat;
-      8'h12: rd = {2'd0, leak};
+      8'h12: rd = {1'd0, leak};
       8'h13: rd = {4'd0, latctl};
       8'h14: rd = {1'b0, lc_pull};
       8'h15: rd = {6'd0, lc_ctl};
@@ -617,6 +615,7 @@ module sp_core #(
       8'h18: rd = {6'd0, chaos};
       8'h19: rd = {1'b0, odd};
       8'h1A: rd = scratch;
+      8'h1B: rd = {6'd0, dlcfg2};
       8'h20: rd = cnt_a[7:0];
       8'h21: rd = cnt_a[15:8];
       8'h22: rd = cnt_a[23:16];

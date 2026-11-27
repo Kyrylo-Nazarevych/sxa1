@@ -21,9 +21,9 @@
 // sp_ring - one ring oscillator with enable and bypass.
 //
 // TYPE: 0 inv_1, 1 nand2_1 (inputs tied), 2 nor2_1 tied, 3 nand4_1 tied, 4 nor4_1 tied, 5 dlygate4sd3_1
-//       (non-inverting), 6 dlymetal6s2s_1 (non-inverting), 7 einvp_1 (TE tied 1), 8 xor2_1 (B tied 1),
-//       9 self-timed ring (maj3_1 Muller C-elements), 10 einvn_0 (TE_B tied 0, weakest tri-state inverter: "starved"),
-//       11 a2111oi_0 tied (four-high pull-up stack, drive 0: "starved"), 12 inv_2, 13 inv_4.
+//       (non-inverting), 6 clkdlybuf4s50_1 (non-inverting), 7 einvp_1 (TE tied 1), 8 xor2_1 (B tied 1),
+//       9 self-timed ring (maj3_1 Muller C-elements), 10 nand4_1 with one input driven, others tied 1 ("starved"),
+//       11 nor4_1 with one input driven, others tied 0 ("starved"), 12 inv_2, 13 inv_4 (architecture v2).
 // N: stages after the head.  For inverting types N must be even (head + N = odd number of inversions), for the
 //    delay types any N (the head is the only inversion), for the self-timed ring a multiple of 4.
 //
@@ -97,7 +97,7 @@ module sp_ring #(
       (* keep *) sky130_fd_sc_hd__and2_1   u_ba (.A(bsrc), .B(byp), .X(pk_a1));
       (* keep *) sky130_fd_sc_hd__mux2i_1  pk_hd (.A0(pk_n[N]), .A1(pk_a1), .S(pk_s), .Y(pk_n[0]));
       wire pk_one, pk_zero;
-      if (TYPE == 7 || TYPE == 8 || TYPE == 10) begin : g_tie
+      if (TYPE == 7 || TYPE == 8 || TYPE == 10 || TYPE == 11) begin : g_tie
         (* keep *) sky130_fd_sc_hd__conb_1 pk_tie (.HI(pk_one), .LO(pk_zero));
       end else begin : g_notie
         assign pk_one  = 1'b1;  // unused
@@ -117,15 +117,17 @@ module sp_ring #(
         end else if (TYPE == 5) begin : t
           (* keep *) sky130_fd_sc_hd__dlygate4sd3_1 pk_c (.A(pk_n[i]), .X(pk_n[i+1]));
         end else if (TYPE == 6) begin : t
-          (* keep *) sky130_fd_sc_hd__dlymetal6s2s_1 pk_c (.A(pk_n[i]), .X(pk_n[i+1]));
+          (* keep *) sky130_fd_sc_hd__clkdlybuf4s50_1 pk_c (.A(pk_n[i]), .X(pk_n[i+1]));
         end else if (TYPE == 7) begin : t
           (* keep *) sky130_fd_sc_hd__einvp_1 pk_c (.A(pk_n[i]), .TE(pk_one), .Z(pk_n[i+1]));
         end else if (TYPE == 8) begin : t
           (* keep *) sky130_fd_sc_hd__xor2_1 pk_c (.A(pk_n[i]), .B(pk_one), .X(pk_n[i+1]));
         end else if (TYPE == 10) begin : t
-          (* keep *) sky130_fd_sc_hd__einvn_0 pk_c (.A(pk_n[i]), .TE_B(pk_zero), .Z(pk_n[i+1]));
+          // stacked "starved" NAND4: one input driven (the one farthest from the output, A), the others tied 1
+          (* keep *) sky130_fd_sc_hd__nand4_1 pk_c (.A(pk_n[i]), .B(pk_one), .C(pk_one), .D(pk_one), .Y(pk_n[i+1]));
         end else if (TYPE == 11) begin : t
-          (* keep *) sky130_fd_sc_hd__a2111oi_0 pk_c (.A1(pk_n[i]), .A2(pk_n[i]), .B1(pk_n[i]), .C1(pk_n[i]), .D1(pk_n[i]), .Y(pk_n[i+1]));
+          // stacked "starved" NOR4: one input driven, the others tied 0
+          (* keep *) sky130_fd_sc_hd__nor4_1 pk_c (.A(pk_n[i]), .B(pk_zero), .C(pk_zero), .D(pk_zero), .Y(pk_n[i+1]));
         end else if (TYPE == 12) begin : t
           (* keep *) sky130_fd_sc_hd__inv_2 pk_c (.A(pk_n[i]), .Y(pk_n[i+1]));
         end else begin : t
@@ -143,127 +145,110 @@ module sp_ring #(
 endmodule
 
 // ---------------------------------------------------------------------------------------------------------------
-// sp_qheat - one quiet heater unit: NC two-input NANDs, each with its output fed back to input B.  en = 1: each
-// NAND is an inverter with input = output, it settles at its switching threshold with both networks conducting:
-// steady current, no switching.  en = 0: output 1, no current.  SIZE: drive strength of the NANDs (1, 2, 4, 8).
+// sp_qheat - one quiet heater unit (architecture v2, section 6): einvp_8 driving 1 and einvn_8 driving 0 on one
+// shared node pk_h, both enabled together by en; nothing reads the node.  en = 0: both drivers off (Z).
+// A net with two tri-state drivers enabled at once: the first flow question of section 11.
 // ---------------------------------------------------------------------------------------------------------------
-module sp_qheat #(
-    parameter NC   = 2,
-    parameter SIZE = 4
-) (
+module sp_qheat (
+    input wire en
+);
+`ifdef SP_BEHAV
+  wire _unused = en;
+`else
+  wire pk_en, pk_enb, pk_hi, pk_lo, pk_h;
+  (* keep *) sky130_fd_sc_hd__buf_1  u_ib  (.A(en), .X(pk_en));
+  (* keep *) sky130_fd_sc_hd__inv_1  u_ibn (.A(en), .Y(pk_enb));
+  (* keep *) sky130_fd_sc_hd__conb_1 pk_tie (.HI(pk_hi), .LO(pk_lo));
+  (* keep *) sky130_fd_sc_hd__einvp_8 pk_hp (.A(pk_lo), .TE(pk_en), .Z(pk_h));     // pulls the node up
+  (* keep *) sky130_fd_sc_hd__einvn_8 pk_hn (.A(pk_hi), .TE_B(pk_enb), .Z(pk_h));  // pulls the node down
+`endif
+endmodule
+
+// ---------------------------------------------------------------------------------------------------------------
+// sp_nheat - one noisy heater unit (v2): a 3-stage ring, nand2_4 enable gate + 2 x inv_4.  Never routed to a pin or
+// counter.  en = 0: static.  (No bypass: the core forces en to 0 while BYP = 1, so gate-level tests stay finite.)
+// ---------------------------------------------------------------------------------------------------------------
+module sp_nheat (
     input wire en
 );
 `ifdef SP_BEHAV
   wire _unused = en;
 `else
   wire pk_en;
-  wire [NC-1:0] pk_y;
-  (* keep *) sky130_fd_sc_hd__buf_1 u_ib (.A(en), .X(pk_en));
-  genvar j;
-  generate
-    for (j = 0; j < NC; j = j + 1) begin : g_c
-      if (SIZE == 1) begin : s
-        (* keep *) sky130_fd_sc_hd__nand2_1 pk_q (.A(pk_en), .B(pk_y[j]), .Y(pk_y[j]));
-      end else if (SIZE == 2) begin : s
-        (* keep *) sky130_fd_sc_hd__nand2_2 pk_q (.A(pk_en), .B(pk_y[j]), .Y(pk_y[j]));
-      end else if (SIZE == 8) begin : s
-        (* keep *) sky130_fd_sc_hd__nand2_8 pk_q (.A(pk_en), .B(pk_y[j]), .Y(pk_y[j]));
-      end else begin : s
-        (* keep *) sky130_fd_sc_hd__nand2_4 pk_q (.A(pk_en), .B(pk_y[j]), .Y(pk_y[j]));
-      end
-    end
-  endgenerate
-`endif
-endmodule
-
-// ---------------------------------------------------------------------------------------------------------------
-// sp_nheat - one noisy heater unit: a short fast ring of inv_4 (with the usual enable and bypass) and NF toggle
-// flops clocked by the board clock (dfxtp_1 + nand2_1: D = !(en & Q), so Q toggles while en = 1, sits at 1 else).
-// ---------------------------------------------------------------------------------------------------------------
-module sp_nheat #(
-    parameter NS = 4,
-    parameter NF = 2
-) (
-    input wire en,
-    input wire byp,
-    input wire bsrc,
-    input wire clk
-);
-  wire _unused_osc;
-  sp_ring #(.TYPE(13), .N(NS), .PERIOD_PS(600), .OUT(0)) u_r (.en(en), .byp(byp), .bsrc(bsrc), .osc(_unused_osc));
-`ifdef SP_BEHAV
-  reg [NF-1:0] t;
-  initial t = {NF{1'b1}};
-  always @(posedge clk) t <= en ? ~t : {NF{1'b1}};
-`else
-  genvar k;
-  generate
-    for (k = 0; k < NF; k = k + 1) begin : g_tf
-      wire d, q;
-      (* keep *) sky130_fd_sc_hd__nand2_1 u_tn (.A(en), .B(q), .Y(d));
-      (* keep *) sky130_fd_sc_hd__dfxtp_1 u_tf (.CLK(clk), .D(d), .Q(q));
-    end
-  endgenerate
+  wire [2:0] pk_n;
+  (* keep *) sky130_fd_sc_hd__buf_1   u_ib (.A(en), .X(pk_en));
+  (* keep *) sky130_fd_sc_hd__nand2_4 pk_ne (.A(pk_en), .B(pk_n[2]), .Y(pk_n[0]));
+  (* keep *) sky130_fd_sc_hd__inv_4   pk_n1 (.A(pk_n[0]), .Y(pk_n[1]));
+  (* keep *) sky130_fd_sc_hd__inv_4   pk_n2 (.A(pk_n[1]), .Y(pk_n[2]));
 `endif
 endmodule
 
 // ---------------------------------------------------------------------------------------------------------------
 // sp_leak - N leaky (floating) nodes of one variant, written together.
-// Each node is the output of a tri-state inverter einvp_1 (writer, enabled by we) and is read by an inv_1.  After we
-// falls the node floats and keeps its charge until leakage takes it.
-// VAR 0 plain; 1 with a reverse-biased diode_2 on the node (extra junction leakage to ground: the "bleeder";
-// lpflow_bleeder_1 is not usable, it is a switch from VPWR to ground for power-gated rails); 2 heavier load (two
-// extra inv_1 inputs on the node); 3 beside an aggressor (a buffered aggressor net per node; that it runs beside
-// the node needs placement constraints, not set yet).
-// q = node level (the reader's inversion is undone in logic).
+// Each node is the output of a tri-state inverter einvp_1 (writer, enabled by we).  After we falls the node floats
+// and keeps its charge until leakage takes it.  dat is the level the writer drives when enabled; after the write
+// the core either holds dat at the written value (node should never flip) or sets it to the opposite value (the
+// writer's off-state leakage then pulls the node towards a flip): LEAK.FLIP (architecture v2, section 7).
+// Readers (v2): VAR 0 plain (inv_1); 1 high-threshold gate (nand4_1, node on input A, B-D tied 1: four-high
+// pull-down stack raises the switching point); 2 low-threshold gate (nor4_1, node on A, B-D tied 0: four-high
+// pull-up stack lowers it); 3 plain reader beside an aggressor net (that the aggressor runs beside the node needs
+// placement constraints, not set yet).  Every reader inverts; q = node level.
 // ---------------------------------------------------------------------------------------------------------------
 module sp_leak #(
     parameter VAR      = 0,
     parameter N        = 2,
-    parameter DECAY_NS = 0,   // behavioural: time after release at which the nodes flip; 0 = never
-    parameter DECAY_TO = 0    // behavioural: level they flip to
+    parameter DECAY_NS = 0    // behavioural: time after release at which a node drifts to dat; 0 = never
 ) (
     input  wire         we,
-    input  wire         val,
+    input  wire         dat,
     input  wire         aggr,
     output wire [N-1:0] q
 );
 `ifdef SP_BEHAV
   real decay_ns;
-  reg  decay_to;
   reg  [N-1:0] nd;
   real t_rel;
   initial begin
     decay_ns = DECAY_NS;
-    decay_to = DECAY_TO;
     nd = {N{1'b0}};
     t_rel = -1.0;
   end
-  always @(we or val) if (we) nd = {N{val}};
-  always @(negedge we) t_rel = $realtime;
-  always @(posedge we) t_rel = -1.0;
+  always @(we or dat) begin
+    if (we) begin
+      nd = {N{dat}};
+      t_rel = -1.0;
+    end else if (nd != {N{dat}}) t_rel = $realtime;   // released with the data input opposite: drift starts
+    else t_rel = -1.0;
+  end
   always #0.1 if (!we && t_rel >= 0.0 && decay_ns > 0.0 && ($realtime - t_rel) >= decay_ns) begin
-    nd = {N{decay_to}};
+    nd = {N{dat}};
     t_rel = -1.0;
   end
   assign q = nd;
   wire _unused = aggr;
 `else
-  wire pk_we, pk_dn;
+  wire pk_we, pk_dn, pk_one, pk_zero;
   wire [N-1:0] pk_nd, rdn;
   (* keep *) sky130_fd_sc_hd__buf_1 u_ibw (.A(we), .X(pk_we));
-  (* keep *) sky130_fd_sc_hd__inv_1 u_ibd (.A(val), .Y(pk_dn));
+  (* keep *) sky130_fd_sc_hd__inv_1 u_ibd (.A(dat), .Y(pk_dn));
   genvar k;
   generate
+    if (VAR == 1 || VAR == 2) begin : g_tie
+      (* keep *) sky130_fd_sc_hd__conb_1 pk_tie (.HI(pk_one), .LO(pk_zero));
+    end else begin : g_notie
+      assign pk_one = 1'b1;
+      assign pk_zero = 1'b0;
+    end
     for (k = 0; k < N; k = k + 1) begin : g_n
       (* keep *) sky130_fd_sc_hd__einvp_1 pk_w (.A(pk_dn), .TE(pk_we), .Z(pk_nd[k]));
-      (* keep *) sky130_fd_sc_hd__inv_1   pk_r (.A(pk_nd[k]), .Y(rdn[k]));
       if (VAR == 1) begin : g_v
-        (* keep *) sky130_fd_sc_hd__diode_2 pk_d (.DIODE(pk_nd[k]));
+        (* keep *) sky130_fd_sc_hd__nand4_1 pk_r (.A(pk_nd[k]), .B(pk_one), .C(pk_one), .D(pk_one), .Y(rdn[k]));
       end else if (VAR == 2) begin : g_v
-        (* keep *) sky130_fd_sc_hd__inv_1 pk_l0 (.A(pk_nd[k]), .Y());
-        (* keep *) sky130_fd_sc_hd__inv_1 pk_l1 (.A(pk_nd[k]), .Y());
-      end else if (VAR == 3) begin : g_v
+        (* keep *) sky130_fd_sc_hd__nor4_1 pk_r (.A(pk_nd[k]), .B(pk_zero), .C(pk_zero), .D(pk_zero), .Y(rdn[k]));
+      end else begin : g_v
+        (* keep *) sky130_fd_sc_hd__inv_1 pk_r (.A(pk_nd[k]), .Y(rdn[k]));
+      end
+      if (VAR == 3) begin : g_ag
         wire pk_ag;
         (* keep *) sky130_fd_sc_hd__buf_1 u_ag  (.A(aggr), .X(pk_ag));
         (* keep *) sky130_fd_sc_hd__inv_1 pk_al (.A(pk_ag), .Y());
@@ -544,21 +529,25 @@ module sp_odd (
 endmodule
 
 // ---------------------------------------------------------------------------------------------------------------
-// sp_dline - delay-line sampler.  A launch flop toggles every clock while en = 1; its edge runs through PRE + NT
-// delay cells (dlygate4sd3_1); taps PRE+1 .. PRE+NT are captured at the next clock edge by NT flops, and the
-// launch value itself by one more.  code[i] = 1: the edge reached tap i within one clock period (thermometer code,
-// independent of the launch polarity).  The host chooses the board clock so that the edge lands inside the line;
-// a supply dip slows the line and moves the edge back.  glitch: sticky, set when code[trip] = 0.
-// The capture flops' D pins are false paths in the SDC (u_cap).
+// sp_dline - delay-line sampler (architecture v2).  A launch flop toggles every clock while en = 1; its edge runs
+// through a fixed pre-delay of PRE dlygate4sd3_1 cells (tap after 18 or after 24 cells, sel24), then through NT
+// inv_1 taps.  The NT taps and the launch value are captured by flops on the rising clock edge after the launch
+// edge, or (fall = 1) on the falling edge half a period after it.  code[i] = 1: the edge reached tap i (thermometer
+// code, independent of launch polarity and of the inverting taps).  The board clock frequency does the fine
+// tuning.  glitch: sticky, set when code[trip] = 0.  The capture flops' D pins are false paths in the SDC (u_cap).
 // ---------------------------------------------------------------------------------------------------------------
 module sp_dline #(
     parameter NT     = 32,
-    parameter PRE    = 8,
-    parameter DLY_PS = 1300   // behavioural delay per cell
+    parameter PRE    = 24,
+    parameter PRE_LO = 18,
+    parameter DLY_PS = 1300,  // behavioural delay of a pre-delay cell
+    parameter INV_PS = 500    // behavioural delay of a tap
 ) (
     input  wire          clk,
     input  wire          rst,
     input  wire          en,
+    input  wire          sel24,
+    input  wire          fall,
     input  wire [4:0]    trip,
     input  wire          clrflag,
     output wire [NT-1:0] code,
@@ -568,36 +557,54 @@ module sp_dline #(
   always @(posedge clk) begin
     if (rst) lq <= 1'b0;
     else if (en) lq <= ~lq;
-    cq <= lq;
   end
+  wire cclk = fall ? ~clk : clk;   // capture clock
+  always @(posedge cclk) cq <= lq;
   wire [NT-1:0] cap;
-  wire [PRE+NT:0] pk_t;
+  wire [PRE:0]  pk_p;
+  wire [NT:0]   pk_t;
 `ifdef SP_BEHAV
-  assign pk_t[0] = lq;
+  assign pk_p[0] = lq;
   genvar i;
   generate
-    for (i = 0; i < PRE + NT; i = i + 1) begin : g_d
-      assign #(DLY_PS / 1000.0) pk_t[i+1] = pk_t[i];
+    for (i = 0; i < PRE; i = i + 1) begin : g_p
+      assign #(DLY_PS / 1000.0) pk_p[i+1] = pk_p[i];
+    end
+    assign pk_t[0] = sel24 ? pk_p[PRE] : pk_p[PRE_LO];
+    for (i = 0; i < NT; i = i + 1) begin : g_d
+      assign #(INV_PS / 1000.0) pk_t[i+1] = ~pk_t[i];
     end
     for (i = 0; i < NT; i = i + 1) begin : g_c
       reg c;
-      always @(posedge clk) c <= pk_t[PRE+1+i];
+      always @(posedge cclk) c <= pk_t[i+1];
       assign cap[i] = c;
     end
   endgenerate
 `else
-  (* keep *) sky130_fd_sc_hd__buf_2 u_dib (.A(lq), .X(pk_t[0]));
+  (* keep *) sky130_fd_sc_hd__buf_2 u_dib (.A(lq), .X(pk_p[0]));
   genvar i;
   generate
-    for (i = 0; i < PRE + NT; i = i + 1) begin : g_d
-      (* keep *) sky130_fd_sc_hd__dlygate4sd3_1 pk_d (.A(pk_t[i]), .X(pk_t[i+1]));
+    for (i = 0; i < PRE; i = i + 1) begin : g_p
+      (* keep *) sky130_fd_sc_hd__dlygate4sd3_1 pk_d (.A(pk_p[i]), .X(pk_p[i+1]));
+    end
+  endgenerate
+  (* keep *) sky130_fd_sc_hd__mux2_1 u_pm (.A0(pk_p[PRE_LO]), .A1(pk_p[PRE]), .S(sel24), .X(pk_t[0]));
+  generate
+    for (i = 0; i < NT; i = i + 1) begin : g_d
+      (* keep *) sky130_fd_sc_hd__inv_1 pk_i (.A(pk_t[i]), .Y(pk_t[i+1]));
     end
     for (i = 0; i < NT; i = i + 1) begin : g_c
-      (* keep *) sky130_fd_sc_hd__dfxtp_1 u_cap (.CLK(clk), .D(pk_t[PRE+1+i]), .Q(cap[i]));
+      (* keep *) sky130_fd_sc_hd__dfxtp_1 u_cap (.CLK(cclk), .D(pk_t[i+1]), .Q(cap[i]));
     end
   endgenerate
 `endif
-  assign code = ~(cap ^ {NT{cq}});
+  // tap i is inverted i+1 times: odd taps (i even) carry !launch
+  genvar j;
+  generate
+    for (j = 0; j < NT; j = j + 1) begin : g_code
+      assign code[j] = ~(cap[j] ^ cq ^ (((j + 1) % 2) == 1));
+    end
+  endgenerate
   always @(posedge clk) begin
     if (rst || clrflag) glitch <= 1'b0;
     else if (!code[trip]) glitch <= 1'b1;
