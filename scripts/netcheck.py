@@ -18,8 +18,9 @@ import os, re, subprocess, sys, tempfile
 from collections import defaultdict
 
 src, net = sys.argv[1], sys.argv[2]
-run = sys.argv[3] if len(sys.argv) > 3 else None
-phase = sys.argv[4] if len(sys.argv) > 4 else None
+# with --signature the further arguments are defines, not a run directory (v6 fix)
+run = sys.argv[3] if len(sys.argv) > 3 and net != "--signature" else None
+phase = sys.argv[4] if len(sys.argv) > 4 and net != "--signature" else None
 if phase is None and run:
     cfg = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(run))), "src", "config.json")).read()
     cfg = re.search(r'"VERILOG_DEFINES":\s*\[[^\]]*\]', cfg).group(0)   # the defines only (comments name them too)
@@ -49,20 +50,53 @@ def norm(n):
     return n.strip()
 
 
-def signature(cells, md=True):
+def signature(cells, md=True, pins=None):
     """Fixed expectations (not taken from the source) for structures that logic simulation cannot tell apart:
-    leaky-node reader per variant, Galois-ring taps, the stage cells and counts of every ring, ring 11's loads,
-    long-wire and coupled-ring lengths, latch cells, heater cells.  Returns a list of findings."""
+    leaky-node reader per variant (v6: 16 nodes per variant), Galois-ring taps, the stage cells and counts of every
+    ring, ring 11's loads, long-wire and coupled-ring lengths, latch cells, heater cells, and (v6) the counter-limit
+    probe: cells of each probe ring and divider and, with pins, its connectivity (the loop of N stages, the device
+    under test clocked by the loop's feedback node, the divider chain to the output buffer).  Returns findings."""
     c = {n: t.replace("sky130_fd_sc_hd__", "") for n, t in cells.items()}
     bad = []
-    co = any(".u_odd." in n for n in c)     # oddities built in (SP_CHAOS_ODD; off in v5)
+    co = any(".u_odd." in n for n in c)     # oddities built in (SP_CHAOS_ODD; off in v5, v6)
 
     def chk(what, got, exp):
         if got != exp:
             bad.append(f"{what}: {got} expected {exp}")
     for var, exp in enumerate(["inv_1", "nand4_1", "nor4_1", "inv_1"]):
-        chk(f"leaky variant {var} readers", sorted({t for n, t in c.items()
-            if re.search(rf"u_leak\.g_v\[{var}\]\.u_lk\.g_n\[\d+\]\..*pk_r$", n)}), [exp])
+        rd = [t for n, t in c.items() if re.search(rf"u_leak\.g_v\[{var}\]\.u_lk\.g_n\[\d+\]\..*pk_r$", n)]
+        chk(f"leaky variant {var} readers", (sorted(set(rd)), len(rd)), ([exp], 16))
+        wr = [t for n, t in c.items() if re.search(rf"u_leak\.g_v\[{var}\]\.u_lk\.g_n\[\d+\]\.pk_w$", n)]
+        chk(f"leaky variant {var} writers", (sorted(set(wr)), len(wr)), (["einvp_1"], 16))
+    # v6 counter-limit probe (not built with SP_CHAOS_ODD, which owns its chain bits)
+    for k in range(4):
+        nst = 3 + 2 * k
+        p = f"u_core.g_prb.u_prb.g_p[{k}].u_p."
+        if co:
+            chk(f"probe {k} cells (absent with SP_CHAOS_ODD)", len([n for n in c if n.startswith(p)]), 0)
+            continue
+        chk(f"probe {k} enable / bypass NAND", (c.get(p + "pk_hd"), c.get(p + "pk_bs")), ("nand2_2", "nand2_2"))
+        st = {int(m.group(1)): t for n, t in c.items() for m in [re.fullmatch(re.escape(p) + r"g_st\[(\d+)\]\.pk_c", n)] if m}
+        chk(f"probe {k} inverter stages", (sorted(st), sorted(set(st.values()))), (list(range(2, nst)), ["inv_2"]))
+        ff = [p + "pk_f0"] + [p + f"g_d[{j}].pk_f" for j in range(1, 4)]
+        iv = [p + "pk_i0"] + [p + f"g_d[{j}].pk_i" for j in range(1, 4)]
+        chk(f"probe {k} divider flops", [c.get(n) for n in ff], ["dfrtp_2"] * 4)
+        chk(f"probe {k} divider toggle inverters", [c.get(n) for n in iv], ["inv_1"] * 4)
+        nd = len([n for n in c if n.startswith(p) and re.search(r"pk_(f0|f)$", n)])
+        chk(f"probe {k} divider stages", nd, 4)
+        if pins is None:
+            continue
+        net = lambda cell, pin: pins.get((cell, pin))
+        # the loop: head -> bypass NAND -> inverters -> back to the head; the device under test on its last node
+        loop = [p + "pk_hd", p + "pk_bs"] + [p + f"g_st[{i}].pk_c" for i in range(2, nst)]
+        ok = all(net(loop[i], "Y") is not None and net(loop[i], "Y") == net(loop[i + 1], "A") for i in range(len(loop) - 1))
+        fb = net(loop[-1], "Y")
+        chk(f"probe {k} ring loop of {nst} stages closed through the head", ok and fb is not None and fb == net(loop[0], "A"), True)
+        chk(f"probe {k} device-under-test clock on the ring's last node (tap)", fb is not None and net(ff[0], "CLK") == fb, True)
+        okd = all(net(iv[j], "A") == net(ff[j], "Q") and net(ff[j], "D") == net(iv[j], "Y") for j in range(4))
+        okd = okd and all(net(ff[j + 1], "CLK") == net(iv[j], "Y") for j in range(3))
+        chk(f"probe {k} divider: toggle flops chained (ripple / 16)", okd, True)
+        chk(f"probe {k} output buffer on the last divider flop", net(p + "u_ob", "A") == net(ff[3], "Q"), True)
     garo = {int(m.group(1)): t for n, t in c.items() for m in [re.search(r"u_garo\.g_st\[(\d+)\]\..*pk_c$", n)] if m}
     chk("Galois ring stage cells", [garo.get(i) for i in range(10)],
         ["xnor2_1" if i in (2, 4, 5, 7) else "inv_1" for i in range(10)])
@@ -122,14 +156,14 @@ if r.returncode:
     print(r.stdout[-2000:], r.stderr[-2000:])
     sys.exit(1)
 scells, spins = parse(elab)
-sig = signature(scells, not nomd)
+sig = signature(scells, not nomd, spins)
 print(f"STRUCTURE SIGNATURE (source): {'PASS' if not sig else 'FINDINGS'}")
 for s in sig:
     print("  SIGNATURE", s)
 if SIG_ONLY:
     sys.exit(1 if sig else 0)
 fcells, fpins = parse(net)
-fsig = signature(fcells, not nomd)
+fsig = signature(fcells, not nomd, fpins)
 print(f"STRUCTURE SIGNATURE (final netlist): {'PASS' if not fsig else 'FINDINGS'}")
 for s in fsig:
     print("  SIGNATURE", s)

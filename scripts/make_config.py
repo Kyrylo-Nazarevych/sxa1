@@ -22,12 +22,13 @@ def write(path, fallback):
       " Differences from the Tiny Tapeout template are explained here.")
     if fallback:
         c("FALLBACK BUILD (not enabled; to switch, copy this file over src/config.json): SP_NO_MULTIDRIVE removes the"
-          " nets with two enabled drivers (in v5 only the 12 quiet heaters), so the synthesis"
+          " nets with two enabled drivers (in v5 and v6 only the 12 quiet heaters), so the synthesis"
           " checks pass and ERROR_ON_SYNTH_CHECKS is back at its default (true).")
         k("VERILOG_DEFINES", ["SP_PHASE=4", "SP_NO_MULTIDRIVE"])
     else:
-        c("v5 submitted design: build phase 4 of ARCHITECTURE.md section 15 without the chaotic network and the oddities"
-          " (they come back with the define SP_CHAOS_ODD); the default of the top module.")
+        c("v6 design (ARCHITECTURE.md section 18): build phase 4 of section 15 without the chaotic network and the oddities"
+          " (they come back with the define SP_CHAOS_ODD, then without the counter-limit probe); the default of the top"
+          " module.")
         k("VERILOG_DEFINES", ["SP_PHASE=4"])
     k("PL_TARGET_DENSITY_PCT", 72)
     k("CLOCK_PERIOD", 33)
@@ -56,7 +57,7 @@ def write(path, fallback):
     c("Every hand-placed structure cell and net is named pk_* (src/sp_cells.v): the resizer may not resize, remove or buffer them.")
     k("RSZ_DONT_TOUCH_RX", "pk_")
     if not fallback:
-        c("The quiet heaters (einvp_8 + einvn_8 on one node, both enabled; in v5 the only two-driver nets)"
+        c("The quiet heaters (einvp_8 + einvn_8 on one node, both enabled; in v5 and v6 the only two-driver nets)"
           " are nets with two drivers: the Yosys check reports 'multiple conflicting drivers' and the checker stops the"
           " flow by default. Allowed here. Whether the platform's CI accepts this has not been shown yet; the fallback is"
           " src/config_fallback.json.")

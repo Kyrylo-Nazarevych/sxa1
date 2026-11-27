@@ -4,7 +4,9 @@ code moved, each applied to a copy of src/ and run through the cocotb test in RT
 PDK cell models (CELLS=yes, which behaves as the gate level).  A fault is caught when a test fails or the run hangs.
    python3 scripts/mutate.py [M01 M02 ...]      -> out/mut/<id>/{rtl,cells}.log, summary on stdout
 Needs PDK_ROOT (source ~/ttsetup/env.sh).  JOBS (default 3; use 1 for cell-model runs), WALL (s), MEM_KB caps.
-M19 (fighting drivers) does not apply to v5: the oddities are not built in."""
+M19 (fighting drivers) does not apply to v5 / v6: the oddities are not built in.  v6: M11 (statistics mode) removed
+with that mode; M12 adapted (the retiming flops clocked by channel B's source instead of the board clock); N01-N10
+are the faults of the v6 parts (counter-limit probe, 64 leaky nodes, status bit 1)."""
 import os, re, shutil, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 
@@ -12,7 +14,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 OUT = os.path.join(ROOT, "out", "mut")
 M = [
     ("M00", "no fault (baseline: must pass)", []),
-    ("M01", "osc mux: sources 23/24 (coupled X/Y) swapped (v4 source; in v5 the pair is not built in)", [("sp_core.v", "osc_y, osc_x, osc_lw", "osc_x, osc_y, osc_lw")]),
+    ("M01", "osc mux: sources 23/24 (coupled X/Y) swapped (v4 source; in v5 / v6 the pair is not built in)", [("sp_core.v", "osc_y, osc_x, osc_lw", "osc_x, osc_y, osc_lw")]),
     ("M01b", "v5 adaptation of M01: sources 25/26 (chaotic, Galois) swapped", [("sp_core.v", "osc_garo, osc_ch,", "osc_ch, osc_garo,")]),
     ("M02", "SEL_A and SEL_B chain fields swapped", [("sp_core.v", "sel_a    = cfg[5:1]", "sel_a    = cfg[10:6]"),
                                                      ("sp_core.v", "sel_b    = cfg[10:6]", "sel_b    = cfg[5:1]")]),
@@ -25,8 +27,9 @@ M = [
     ("M08", "DIV_A top select bit not connected", [("sp_core.v", "cnt_a[4'd4 + {1'b0, div_a}]", "cnt_a[4'd4 + {2'b00, div_a[1:0]}]")]),
     ("M09", "gate synchroniser removed", [("sp_core.v", "else if (s2) c[0] <= nc[0];", "else if (gate) c[0] <= nc[0];")]),
     ("M10", "raw-pin bit select reversed", [("sp_core.v", "assign bit_o  = byte_o[bsel];", "assign bit_o  = byte_o[{bsel[0], bsel[1], bsel[2]}];")]),
-    ("M11", "statistics counts 1-to-0 transitions", [("sp_core.v", "(sa_q & ~sa_p)", "(~sa_q & sa_p)")]),
-    ("M12", "beat flop not retimed on the raw pin", [("sp_core.v", "(raw_sel[0] ? beat_r : rd_bit)", "(raw_sel[0] ? beat_q : rd_bit)")]),
+    ("M12", "beat flop not retimed to the board clock (v6: retiming flops on channel B's source)",
+     [("sp_core.v", "always @(posedge clk or posedge rst) begin\n    if (rst) begin\n      qr1 <= 1'b0;",
+       "always @(posedge c or posedge rst) begin\n    if (rst) begin\n      qr1 <= 1'b0;")]),
     ("M13", "chain one flop longer (64)", [("sp_core.v", "sp_chain #(.CL(CL), .ARST(CFG_ARST))", "sp_chain #(.CL(CL + 1), .ARST(CFG_ARST))")]),
     ("M14", "noisy heaters not stopped by BYP", [("sp_core.v", "(.grp(nh_grp & {2{~byp}}))", "(.grp(nh_grp))")]),
     ("M15", "leaky variants 1 and 2 readers swapped", [("sp_cells.v", "if (VAR == 1) begin : g_v", "if (VAR == 77) begin : g_v"),
@@ -42,6 +45,36 @@ M = [
     ("M23", "AG_MODE bits swapped", [("sp_core.v", "ag_mode[1] ? (tog ^ ag_mode[0]) : ag_mode[0]", "ag_mode[0] ? (tog ^ ag_mode[1]) : ag_mode[1]")]),
     ("M24", "delay-line pre-delay select inverted", [("sp_cells.v", ".S(sel_hi), .X(pk_t[0]));", ".S(~sel_hi), .X(pk_t[0]));"),
                                                      ("sp_cells.v", "assign pk_t[0] = sel_hi ? pk_p[PRE] : pk_p[PRE_LO];", "assign pk_t[0] = sel_hi ? pk_p[PRE_LO] : pk_p[PRE];")]),
+    # ---------------------------------------------------------------- v6 parts
+    ("N01", "probe tap moved: device-under-test clock from the ring's second-to-last node",
+     [("sp_cells.v", ".CLK(pk_n[N-1]), .D(pk_d[0])", ".CLK(pk_n[N-2]), .D(pk_d[0])")]),
+    ("N02", "probe enable on the wrong bit: probe 2 enabled by chain bit 60 (unused) instead of 58",
+     [("sp_core.v", "prb_en   = cfg[59:56] & {4{~rst}};", "prb_en   = {cfg[59], cfg[60], cfg[57:56]} & {4{~rst}};")]),
+    ("N03", "missing divider stage: probe 1 divides by 8",
+     [("sp_core.v", "sp_probe #(.N(3 + 2 * k), .ND(4),", "sp_probe #(.N(3 + 2 * k), .ND((k == 1) ? 3 : 4),")]),
+    ("N04", "leaky node read bits swapped: nodes 3 and 4 of variant 2",
+     [("sp_core.v", "assign q[16*v+:16] = qv;", "assign q[16*v+:16] = (v == 2) ? {qv[15:5], qv[3], qv[4], qv[2:0]} : qv;")]),
+    ("N05", "the extra 16 leaky nodes (12-15 of each variant) not written",
+     [("sp_cells.v", ".TE(pk_we[k / 8]), .Z(pk_nd[k]));", ".TE((k < 12) ? pk_we[k / 8] : 1'b0), .Z(pk_nd[k]));"),
+      ("sp_cells.v", "    if (we) begin\n      nd = {N{dat}};", "    if (we) begin\n      nd = (nd & 16'hF000) | ({N{dat}} & 16'h0FFF);")]),
+    ("N06", "status bit 1 from counter B's synchroniser",
+     [("sp_core.v", "wire        cnt_a_gs;", "wire        cnt_a_gs, cnt_b_gs;"),
+      ("sp_core.v", ".gs(),         .q(cnt_b)", ".gs(cnt_b_gs),  .q(cnt_b)"),
+      ("sp_core.v", "glitch, cnt_a_gs, cfg_out}", "glitch, cnt_b_gs, cfg_out}")]),
+    ("N06b", "status bit 1 from the gate pin itself (not synchronised)",
+     [("sp_core.v", "glitch, cnt_a_gs, cfg_out}", "glitch, gate_pin, cfg_out}")]),
+    ("N07", "probe ring not stopped by the bypass (runs while shifting and in bypass)",
+     [("sp_cells.v", "sky130_fd_sc_hd__and2b_1 u_en (.A_N(byp), .B(en), .X(pk_run));",
+       "sky130_fd_sc_hd__and2b_1 u_en (.A_N(1'b0), .B(en), .X(pk_run));"),
+      ("sp_cells.v", "active low\n    output wire osc\n);\n`ifdef SP_BEHAV\n  reg ro;\n  wire run = en & ~byp;",
+       "active low\n    output wire osc\n);\n`ifdef SP_BEHAV\n  reg ro;\n  wire run = en;")]),
+    ("N08", "probe outputs 0 and 1 swapped at the oscillator multiplexer",
+     [("sp_core.v", "{1'b0, osc_prb, osc_garo,", "{1'b0, osc_prb[3:2], osc_prb[0], osc_prb[1], osc_garo,")]),
+    ("N09", "probe bypass source not gated by the probe's enable",
+     [("sp_cells.v", ".B(byp), .C(en), .Y(pk_bpn));", ".B(byp), .C(1'b1), .Y(pk_bpn));"),
+      ("sp_cells.v", "((byp & en) ? ~bsrc : 1'b1);", "(byp ? ~bsrc : 1'b1);")]),
+    ("N10", "leaky nodes 8-15 of each variant: writer enable wired to the group's data driver (cell wiring only)",
+     [("sp_cells.v", ".TE(pk_we[k / 8]), .Z(pk_nd[k]));", ".TE((k / 8 == 1) ? pk_dn[1] : pk_we[k / 8]), .Z(pk_nd[k]));")]),
 ]
 
 
