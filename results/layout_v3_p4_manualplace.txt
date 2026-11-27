@@ -1,0 +1,164 @@
+# Layout run v3p4m (LibreLane 3.0.14 via tt-support-tools), Fri Nov 27 11:09:51 MST 2026
+  "VERILOG_DEFINES": ["SP_PHASE=4"],
+  "PL_TARGET_DENSITY_PCT": 72,
+
+## Flow digest (scripts/flow_report.py)
+design__die__area = 17954.7
+design__core__area = 16493.3
+design__instance__area = 16493.3
+design__instance__area__stdcell = 12399.4
+design__instance__utilization = 0.751783
+design__instance__count = 3275
+design__instance__count__stdcell = 1889
+design__instance__area__class:timing_repair_buffer = 844.56
+design__instance__count__class:timing_repair_buffer = 117
+design__instance__count__class:clock_buffer = 24
+design__instance__count__class:inverter = 530
+route__wirelength = 29096
+route__drc_errors = 0
+route__antenna_violation__count = 0
+magic__drc_error__count = 0
+design__lvs_error__count = 0
+design__lvs_unmatched_device__count = 0
+design__lvs_unmatched_net__count = 0
+design__lvs_unmatched_pin__count = 0
+antenna__violating__nets = 0
+antenna__violating__pins = 0
+design__max_slew_violation__count = 350
+design__max_cap_violation__count = 1
+design__max_fanout_violation__count = 2
+timing__setup_vio__count = 0
+timing__hold_vio__count = 0
+power__total = 0.00047580868704244494
+-- per corner (setup ws / hold ws / setup vio / hold vio)
+max_ff_n40C_1v95         setup 7.584928455560935  hold 0.025558056394668308  setup_vio 0  hold_vio 0
+max_ss_100C_1v60         setup 2.7774263675089226  hold 0.562006013190116  setup_vio 0  hold_vio 0
+max_tt_025C_1v80         setup 6.102148292715638  hold 0.16725687974696685  setup_vio 0  hold_vio 0
+min_ff_n40C_1v95         setup 7.654515460355656  hold 0.020141666682394827  setup_vio 0  hold_vio 0
+min_ss_100C_1v60         setup 2.988835930015535  hold 0.5504160616413605  setup_vio 0  hold_vio 0
+min_tt_025C_1v80         setup 6.219702262601282  hold 0.1599684874287778  setup_vio 0  hold_vio 0
+nom_ff_n40C_1v95         setup 7.620741586812948  hold 0.023118119184443467  setup_vio 0  hold_vio 0
+nom_ss_100C_1v60         setup 2.8895908705914013  hold 0.5567186869081054  setup_vio 0  hold_vio 0
+nom_tt_025C_1v80         setup 6.162071916030722  hold 0.16444090998766653  setup_vio 0  hold_vio 0
+
+## Structural netlist check (scripts/netcheck.py)
+phase 4: source has 955 hand-instantiated cells (791 protected pk_*), final netlist has 3275 cells
+
+Hand-instantiated cells by type: source / found unchanged in final netlist
+  sky130_fd_sc_hd__and2_1                 39    39
+  sky130_fd_sc_hd__and2b_1                 1     1
+  sky130_fd_sc_hd__buf_1                  67    67
+  sky130_fd_sc_hd__buf_2                   5     5
+  sky130_fd_sc_hd__clkdlybuf4s50_1         3     3
+  sky130_fd_sc_hd__conb_1                 18    18
+  sky130_fd_sc_hd__dfxtp_1                24    24
+  sky130_fd_sc_hd__dlclkp_1                1     1
+  sky130_fd_sc_hd__dlygate4sd3_1          21    21
+  sky130_fd_sc_hd__einvn_8                12    12
+  sky130_fd_sc_hd__einvp_1                68    68
+  sky130_fd_sc_hd__einvp_8                12    12
+  sky130_fd_sc_hd__inv_1                 409   409
+  sky130_fd_sc_hd__inv_4                  16    16
+  sky130_fd_sc_hd__maj3_1                  8     8
+  sky130_fd_sc_hd__mux2_1                  1     1
+  sky130_fd_sc_hd__mux2i_1                23    23
+  sky130_fd_sc_hd__nand2_1               101   101
+  sky130_fd_sc_hd__nand2_4                 8     8
+  sky130_fd_sc_hd__nand2b_1               24    24
+  sky130_fd_sc_hd__nand4_1                32    32
+  sky130_fd_sc_hd__nor2_1                 14    14
+  sky130_fd_sc_hd__nor4_1                 20    20
+  sky130_fd_sc_hd__or2_1                   8     8
+  sky130_fd_sc_hd__xnor2_1                 5     5
+  sky130_fd_sc_hd__xor2_1                 15    15
+missing: 0; protected cells with changed type: 0; unprotected interface cells resized: 0
+
+Unprotected input nets of hand cells fanned out by the flow (buffers / clock tree, allowed): 4
+  buffered ('u_core.bsrc', ['net31', 'net32'])
+  buffered ('u_core.byp', ['net25', 'net26', 'net27', 'net28'])
+  buffered ('u_core.g_dl.u_dl.cclk', ['clknet_1_0__leaf_u_core.g_dl.u_dl.cclk', 'clknet_1_1__leaf_u_core.g_dl.u_dl.cclk'])
+  buffered ('u_core.aggr', ['net24', 'u_core.aggr'])
+Protected nets split over several final nets: 0
+Protected nets read by synthesised logic (the read path, expected): 90
+Protected nets with cells inserted by the flow: 0
+Multi-driver protected nets (source drivers -> final drivers): 15
+   ('u_core.g_odd.u_odd.pk_x [3]', 2, 2)
+   ('u_core.g_odd.u_odd.pk_y [3]', 2, 2)
+   ('u_core.g_odd.u_odd.pk_fn', 2, 2)
+   ('u_core.g_qh.u_qheat.g_u[0].u_qh.pk_h', 2, 2)
+   ('u_core.g_qh.u_qheat.g_u[10].u_qh.pk_h', 2, 2)
+   ('u_core.g_qh.u_qheat.g_u[11].u_qh.pk_h', 2, 2)
+   ('u_core.g_qh.u_qheat.g_u[1].u_qh.pk_h', 2, 2)
+   ('u_core.g_qh.u_qheat.g_u[2].u_qh.pk_h', 2, 2)
+   ('u_core.g_qh.u_qheat.g_u[3].u_qh.pk_h', 2, 2)
+   ('u_core.g_qh.u_qheat.g_u[4].u_qh.pk_h', 2, 2)
+
+Cells in the final netlist by class:
+  clock tree / clock cells         50
+  fill/decap/tap                   1611
+  hand-instantiated                955
+  synthesised / resizer logic      646
+  tie (flow)                       13
+
+STRUCTURAL CHECK: PASS
+
+## Placement (scripts/placement.py)
+ageing rings             76 cells  x   86.0- 123.3  y    2.7-  29.9  centroid (105.7, 12.5)
+chain                     1 cells  x   80.5-  80.5  y   54.4-  54.4  centroid (80.5, 54.4)
+delay line               42 cells  x   53.4- 153.2  y   38.1-  78.9  centroid (97.2, 57.2)
+latches                  80 cells  x   56.6- 155.0  y   78.9- 106.1  centroid (113.6, 94.6)
+leaky nodes              48 cells  x   70.8- 152.7  y   51.7-  95.2  centroid (117.8, 71.7)
+noisy heater group 0     12 cells  x   50.1-  62.6  y    2.7-  19.0  centroid (56.3, 10.2)
+noisy heater group 1     12 cells  x  125.1- 137.1  y    8.2-  16.3  centroid (131.1, 12.0)
+quiet heater group 0      8 cells  x   12.0-  38.2  y   21.8-  32.6  centroid (25.5, 27.2)
+quiet heater group 1      8 cells  x   68.1-  94.3  y   46.2-  51.7  centroid (81.4, 50.0)
+quiet heater group 2      8 cells  x  118.2- 144.0  y   89.8-  97.9  centroid (131.1, 94.5)
+ring  0                  29 cells  x    4.1-  43.7  y    2.7-  19.0  centroid (22.9, 8.8)
+ring  1                  29 cells  x   10.1-  28.5  y   46.2-  59.8  centroid (19.2, 53.3)
+ring  2                  11 cells  x    8.7-  39.1  y    8.2-  13.6  centroid (24.4, 10.4)
+ring  3                  32 cells  x   54.7-  75.9  y    2.7-  16.3  centroid (66.5, 7.7)
+ring  4                  21 cells  x    5.5-  35.9  y    2.7-  10.9  centroid (21.2, 3.8)
+ring  5                  15 cells  x   36.8-  48.8  y    2.7-  10.9  centroid (43.9, 5.3)
+ring  6                   5 cells  x   17.0-  41.9  y    8.2-  10.9  centroid (27.4, 8.7)
+ring  7                   4 cells  x    4.1-  12.0  y   13.6-  19.0  centroid (7.7, 16.3)
+ring  8                   4 cells  x    4.1-  12.0  y   24.5-  27.2  centroid (7.2, 25.8)
+ring  9                  18 cells  x    4.6-  21.6  y   35.4-  46.2  centroid (11.3, 41.1)
+ring 10                  10 cells  x    4.1-  18.4  y   29.9-  38.1  centroid (8.5, 32.1)
+ring 11                   7 cells  x   17.0-  29.0  y   16.3-  40.8  centroid (22.6, 21.8)
+ring 12                  12 cells  x    4.1-  18.9  y    5.4-  16.3  centroid (9.1, 9.5)
+ring 13                   6 cells  x   29.4-  46.5  y   16.3-  24.5  centroid (36.1, 19.9)
+ring 14                  29 cells  x   73.6-  86.0  y    2.7-  21.8  centroid (81.1, 11.1)
+ring 15                  21 cells  x   86.9-  96.1  y    2.7-  13.6  centroid (91.4, 7.3)
+
+ring  0 / ring  2: centroid distance 2.2 um, shared rows 3 of 7, mean nearest-cell distance 4.8 / 3.7 um
+ring  2 / ring  6: centroid distance 3.5 um, shared rows 2 of 3, mean nearest-cell distance 3.8 / 2.7 um
+ring  0 / ring  1: centroid distance 44.6 um, shared rows 0 of 13, mean nearest-cell distance 39.1 / 34.4 um
+noisy heater group 0  : centroid distance to the thermometer pair 32.7 um
+noisy heater group 1  : centroid distance to the thermometer pair 107.5 um
+quiet heater group 0  : centroid distance to the thermometer pair 17.7 um
+quiet heater group 1  : centroid distance to the thermometer pair 70.5 um
+quiet heater group 2  : centroid distance to the thermometer pair 137.0 um
+
+## Gate-level simulation
+TB RESULT: PASS 211 checks (phase 4)
+
+## Tiny Tapeout precheck
+INFO: Precheck passed for /home/kyrylo_nazarevych_wsl/tile-sense-harden/v3p4m/precheck_in/tt_um_sense_playbench.gds! 🎉
+
+## Max slew violations (signoff STA, nom_ss_100C_1v60), first 10
+max slew
+
+Pin                                        Limit        Slew       Slack
+------------------------------------------------------------------------
+_520_/A                                 0.750000    1.488325   -0.738325 (VIOLATED)
+_461_/A1                                0.750000    1.488324   -0.738324 (VIOLATED)
+_472_/A1                                0.750000    1.488323   -0.738323 (VIOLATED)
+_456_/A1                                0.750000    1.488318   -0.738318 (VIOLATED)
+_583_/A1                                0.750000    1.488317   -0.738317 (VIOLATED)
+_513_/A                                 0.750000    1.488314   -0.738314 (VIOLATED)
+_538_/A1                                0.750000    1.488314   -0.738314 (VIOLATED)
+_486_/A1                                0.750000    1.488307   -0.738307 (VIOLATED)
+_562_/A1                                0.750000    1.488287   -0.738287 (VIOLATED)
+_510_/A1                                0.750000    1.488281   -0.738281 (VIOLATED)
+_524_/A1                                0.750000    1.488275   -0.738275 (VIOLATED)
+--

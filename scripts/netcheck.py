@@ -121,6 +121,7 @@ for (c, p), nn in fpins.items():
 
 split, extra_prot, multi = [], [], []
 n_readers = [0]
+buffered = []
 inserted_types = defaultdict(int)
 for snet, members in sg.items():
     if snet.startswith("1'b") or snet.startswith("1'h"):
@@ -128,7 +129,12 @@ for snet, members in sg.items():
     present = {(c, p) for (c, p) in members if c in fcells}
     fnets = {fnet_of.get(m) for m in present}
     if len(fnets) > 1:
-        split.append((snet, sorted(fnets, key=str)[:4]))
+        # an unprotected input net of the structures (u_*, enables, bypass) may be fanned out by buffers or a
+        # clock tree: information; a protected net split is a finding
+        if "pk_" in snet or any(c in prot and p in OUTPUTS for c, p in members):
+            split.append((snet, sorted(fnets, key=str)[:4]))
+        else:
+            buffered.append((snet, sorted(fnets, key=str)[:4]))
         continue
     is_prot = any(c in prot for c, p in members) or "pk_" in snet
     if not is_prot or not fnets:
@@ -151,7 +157,10 @@ for snet, members in sg.items():
         fdrv = [(c, p) for (c, p) in fg_all.get(fn, ()) if p in OUTPUTS]
         multi.append((snet, len(drivers), len(fdrv)))
 
-print(f"\nSource nets of hand cells split over several final nets: {len(split)}")
+print(f"\nUnprotected input nets of hand cells fanned out by the flow (buffers / clock tree, allowed): {len(buffered)}")
+for x in buffered[:10]:
+    print("  buffered", x)
+print(f"Protected nets split over several final nets: {len(split)}")
 for x in split[:10]:
     print("  SPLIT", x)
 print(f"Protected nets read by synthesised logic (the read path, expected): {n_readers[0]}")

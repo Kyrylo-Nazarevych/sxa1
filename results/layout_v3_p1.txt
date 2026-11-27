@@ -64,7 +64,8 @@ Hand-instantiated cells by type: source / found unchanged in final netlist
   sky130_fd_sc_hd__or2_1                   8     8
 missing: 0; protected cells with changed type: 0; unprotected interface cells resized: 0
 
-Source nets of hand cells split over several final nets: 0
+Unprotected input nets of hand cells fanned out by the flow (buffers / clock tree, allowed): 0
+Protected nets split over several final nets: 0
 Protected nets read by synthesised logic (the read path, expected): 8
 Protected nets with cells inserted by the flow: 0
 Multi-driver protected nets (source drivers -> final drivers): 2
