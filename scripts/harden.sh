@@ -1,0 +1,33 @@
+#!/bin/bash
+# Local Tiny Tapeout 1x1 hardening (LibreLane 3.0.14 through tt-support-tools), then the structural netlist check
+# and the gate-level simulation.  One build at a time.
+#   bash ~/tile-sense-work/scripts/harden.sh <phase> <run-name> [density]
+# Project folder: ~/tile-sense-harden/<run-name> (own copy of tt-support-tools in tt/).
+PH=${1:-1}
+NAME=${2:-p1}
+DENS=${3:-}
+source ~/ttsetup/env.sh
+W=~/tile-sense-work
+H=~/tile-sense-harden/$NAME
+mkdir -p $H/src
+cd $H || exit 1
+[ -d tt ] || cp -r ~/tile-sense-harden/tt-support-tools tt
+cp $W/src/*.v $W/src/config.json $W/src/sense.sdc $W/src/*.cells src/
+cp $W/info.yaml .
+sed -i "s/\"SP_PHASE=[0-9]\"/\"SP_PHASE=$PH\"/" src/config.json
+[ -n "$DENS" ] && sed -i "s/\"PL_TARGET_DENSITY_PCT\": [0-9]*/\"PL_TARGET_DENSITY_PCT\": $DENS/" src/config.json
+grep -E "SP_PHASE|DENSITY" src/config.json
+[ -d .git ] || { git init -q; git add -A >/dev/null; git -c user.email=x@y -c user.name=tile-sense commit -qm init; }
+./tt/tt_tool.py --pdk $PDK --create-user-config > create.log 2>&1 || { echo "create-user-config FAILED"; tail -20 create.log; exit 1; }
+START=$(date +%s)
+./tt/tt_tool.py --pdk $PDK --harden > harden.log 2>&1
+RC=$?
+echo "harden rc=$RC in $(( $(date +%s) - START )) s"
+grep -E "ERROR|\[ERROR" harden.log | head -10
+[ $RC -eq 0 ] || exit $RC
+./tt/tt_tool.py --pdk $PDK --print-stats 2>&1 | tail -8
+python3 $W/scripts/flow_report.py runs/wokwi | tee flow_report.txt
+NET=runs/wokwi/final/pnl/tt_um_sense_playbench.pnl.v
+python3 $W/scripts/netcheck.py $W/src $NET runs/wokwi | tee netcheck.txt
+cd $W && bash scripts/sim.sh gl $PH $H/$NET
+cp out/sim_gl_p${PH}.log $H/

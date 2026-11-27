@@ -1,0 +1,43 @@
+{
+  "//": "tile-sense flow configuration (LibreLane 3.0.14 through tt-support-tools). Differences from the Tiny Tapeout template are explained here.",
+
+  "//": "Build phase of ARCHITECTURE.md section 12; scripts/harden.sh sets it per build.",
+  "VERILOG_DEFINES": ["SP_PHASE=1"],
+
+  "PL_TARGET_DENSITY_PCT": 60,
+  "CLOCK_PERIOD": 33,
+  "CLOCK_PORT": "clk",
+
+  "//": "As on BPX-1: synthesis may use drive-strength-1 gates; place-and-route may not use the slow clkdlybuf cells as buffers.",
+  "SYNTH_EXCLUDED_CELL_FILE": "dir::synth_exclude_small.cells",
+  "PNR_EXCLUDED_CELL_FILE": "dir::pnr_exclude.cells",
+  "MAX_FANOUT_CONSTRAINT": 16,
+
+  "//": "Flow constraints plus: tri-state enable arcs disabled, delay-line capture flops false paths (sense.sdc).",
+  "PNR_SDC_FILE": "dir::sense.sdc",
+  "SIGNOFF_SDC_FILE": "dir::sense.sdc",
+
+  "//": "Every hand-placed structure cell and net is named pk_* (src/sp_cells.v): the resizer may not resize, remove or buffer them.",
+  "RSZ_DONT_TOUCH_RX": "pk_",
+
+  "//": "Linter off for the layout trial (rings, one-gate loops and multi-driver nets are intentional); lint is run separately.",
+  "RUN_LINTER": 0,
+
+  "//": "Below: the Tiny Tapeout template's fixed settings, unchanged.",
+  "RUN_KLAYOUT_XOR": 0,
+  "RUN_KLAYOUT_DRC": 0,
+  "DESIGN_REPAIR_BUFFER_OUTPUT_PORTS": 0,
+  "TOP_MARGIN_MULT": 1,
+  "BOTTOM_MARGIN_MULT": 1,
+  "LEFT_MARGIN_MULT": 6,
+  "RIGHT_MARGIN_MULT": 6,
+  "FP_SIZING": "absolute",
+  "GRT_ALLOW_CONGESTION": 1,
+  "FP_IO_HLENGTH": 2,
+  "FP_IO_VLENGTH": 2,
+  "FP_PDN_VPITCH": 38.87,
+  "RUN_CTS": 1,
+  "FP_PDN_MULTILAYER": 0,
+  "MAGIC_DEF_LABELS": 0,
+  "MAGIC_WRITE_LEF_PINONLY": 1
+}
