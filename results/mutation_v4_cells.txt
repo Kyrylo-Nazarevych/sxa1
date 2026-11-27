@@ -1,0 +1,16 @@
+# Fault injection with the PDK cell models (CELLS=yes, behaves as gate level), scripts/mutate.py, counter wrap skipped (SKIP_WRAP=1, checked in the RTL run).
+# The run stopped responding after M15: the WSL machine froze (runaway simulations of faults that close zero-delay loops); M05, M14, M16-M24 have no cell-model result.
+M00 cells | TESTS=24 PASS=16 FAIL=0 SKIP=8 | not caught
+M01 cells | TESTS=24 PASS=16 FAIL=0 SKIP=8 | not caught
+M02 cells | TESTS=24 PASS=16 FAIL=0 SKIP=8 | not caught
+M03 cells | TESTS=24 PASS=15 FAIL=1 SKIP=8 | caught by test_enable_map
+M04 cells | TESTS=24 PASS=16 FAIL=0 SKIP=8 | not caught
+M06 cells | TESTS=24 PASS=12 FAIL=4 SKIP=8 | caught by test_reset_state, test_enable_map, test_reset_short, test_reset_clock_stopped
+M07 cells | TESTS=24 PASS=15 FAIL=1 SKIP=8 | caught by test_enable_map
+M08 cells | TESTS=24 PASS=15 FAIL=1 SKIP=8 | caught by test_dividers
+M09 cells | TESTS=24 PASS=15 FAIL=1 SKIP=8 | caught by test_gate_sync
+M10 cells | TESTS=24 PASS=15 FAIL=1 SKIP=8 | caught by test_raw_bits
+M11 cells | TESTS=24 PASS=16 FAIL=0 SKIP=8 | not caught
+M12 cells | TESTS=24 PASS=16 FAIL=0 SKIP=8 | not caught
+M13 cells | TESTS=24 PASS=13 FAIL=3 SKIP=8 | caught by test_chain, test_reset_short, test_reset_clock_stopped
+M15 cells | TESTS=24 PASS=16 FAIL=0 SKIP=8 | not caught
