@@ -350,3 +350,5 @@ Figures from the agents' runs; the lead read `results\layout_v5.txt`, `results\a
 - Fault injection: all 24 of the reviewer's planted faults are caught by at least one of the RTL test, the cell-model run and the structural signature.
 
 **Not established.** Whether the platform's CI accepts `ERROR_ON_SYNTH_CHECKS: false` and reproduces this layout with its own tool version **(DON'T KNOW: one CI run)**. The fallback build is ready if it refuses the setting.
+
+**Lead's own check of version 5 (27 Nov 2026, from a fresh copy of commit `9a2d842`).** The platform's cocotb test at RTL: 22 pass, 2 skipped, 0 fail. Five faults the lead planted, each caught: counter C clocked by a ring instead of the board clock; one more bidirectional pin driven as output; the Galois ring enabled by the wrong chain bit; the leaky-node flip not delayed after the write; the two divided outputs swapped on the pins. Final netlists counted: main build 12 `einvp_8` + 12 `einvn_8` (quiet heaters), 64 `einvp_1`, 10 `inv_8` ring loads; fallback build 0 heater cells, otherwise the same. Not re-run by the lead: the layout builds, the gate-level test, the precheck.
