@@ -11,8 +11,8 @@ You can also include images in this folder and reference them in the markdown. E
 
 tile-sense is a bench of small experiments built from ordinary standard cells, to find out what such cells sense:
 temperature, supply voltage, heat made on the chip itself, neighbouring activity and time. It holds 16 ring
-oscillators of different cell types, 4 ageing rings, a long-wire ring with aggressor wires, a coupled ring pair,
-a Galois ring and a small chaotic network; 48 floating ("leaky") nodes in four variants; 40 latches that resolve by
+oscillators of different cell types, 4 ageing rings, a long-wire ring with aggressor wires and a Galois ring;
+48 floating ("leaky") nodes in four variants; 40 latches that resolve by
 chance when released; a delay-line sampler that shows supply dips; 12 quiet heaters (two drivers fighting on one node)
 and 8 noisy heaters (fast small rings). Most of these are experiments: their behaviour on silicon is not guaranteed,
 and some may do nothing useful at all. The read-out around them is ordinary logic and is fully tested.
@@ -43,8 +43,9 @@ Pins in brief (full map: `docs/REGISTERS.md` in the repository):
 Chain fields (bit numbers): 0 bypass (rings opened and driven by the clock / 2), 5:1 counter A source, 10:6 counter
 B source, 13:11 and 16:14 dividers, 18:17 RAW source, 34:19 ring enables, 38:35 ageing rings, 41:39 quiet heater
 groups, 43:42 noisy heater groups, 44-47 leaky-node and latch settings, 48-50 delay line, 51-53 long wire and
-aggressors, 54 chaotic network, 55 Galois ring, 62:56 oddities. Counter sources: 1 = board clock / 2, 2-17 = rings
-0-15, 18-21 ageing rings, 22 long wire, 23-24 coupled pair, 25 chaotic, 26 Galois.
+aggressors, 55 Galois ring (bits 54 and 56-62 are reserved: the blocks they controlled are not in this build).
+Counter sources: 1 = board clock / 2, 2-17 = rings 0-15, 18-21 ageing rings, 22 long wire, 26 Galois ring, 31 on
+counter B = bit-statistics mode.
 
 ## How to test
 

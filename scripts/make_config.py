@@ -21,11 +21,12 @@ def write(path, fallback):
       " Differences from the Tiny Tapeout template are explained here.")
     if fallback:
         c("FALLBACK BUILD (not enabled; to switch, copy this file over src/config.json): SP_NO_MULTIDRIVE removes the"
-          " nets with two enabled drivers (quiet heaters, fighting drivers, ring-pair coupling), so the synthesis"
+          " nets with two enabled drivers (in v5 only the 12 quiet heaters), so the synthesis"
           " checks pass and ERROR_ON_SYNTH_CHECKS is back at its default (true).")
         k("VERILOG_DEFINES", ["SP_PHASE=4", "SP_NO_MULTIDRIVE"])
     else:
-        c("Full design: build phase 4 of ARCHITECTURE.md section 15 (also the default of the top module).")
+        c("v5 submitted design: build phase 4 of ARCHITECTURE.md section 15 without the chaotic network and the oddities"
+          " (they come back with the define SP_CHAOS_ODD); the default of the top module.")
         k("VERILOG_DEFINES", ["SP_PHASE=4"])
     k("PL_TARGET_DENSITY_PCT", 72)
     k("CLOCK_PERIOD", 33)
@@ -34,10 +35,8 @@ def write(path, fallback):
     k("SYNTH_EXCLUDED_CELL_FILE", "dir::synth_exclude_small.cells")
     k("PNR_EXCLUDED_CELL_FILE", "dir::pnr_exclude.cells")
     k("MAX_FANOUT_CONSTRAINT", 16)
-    c("Hold margins (submission fix): v3 had 0 and closed at +0.020 ns at the fast corner. The post-CTS repair works on"
-      " estimated wires, so it gets the larger margin; the post-route repair (enabled below) the target.")
-    k("PL_RESIZER_HOLD_SLACK_MARGIN", 0.1)
-    k("GRT_RESIZER_HOLD_SLACK_MARGIN", 0.1)
+    c("Hold margins: the flow's defaults (v5, lead's decision: the reported slack is already after the 0.25 ns clock"
+      " uncertainty the flow subtracts).")
     c("Repair after global routing (submission fix): v3 left 350 max-slew warnings, most on fan-out buffers that the"
       " post-placement repair sized on estimated wires; the post-route repair sees the routed lengths.")
     k("RUN_POST_GRT_DESIGN_REPAIR", True)
@@ -52,7 +51,7 @@ def write(path, fallback):
     c("Every hand-placed structure cell and net is named pk_* (src/sp_cells.v): the resizer may not resize, remove or buffer them.")
     k("RSZ_DONT_TOUCH_RX", "pk_")
     if not fallback:
-        c("The quiet heater (einvp_8 + einvn_8 on one node, both enabled), the fighting drivers and the ring-pair coupling"
+        c("The quiet heaters (einvp_8 + einvn_8 on one node, both enabled; in v5 the only two-driver nets)"
           " are nets with two drivers: the Yosys check reports 'multiple conflicting drivers' and the checker stops the"
           " flow by default. Allowed here. Whether the platform's CI accepts this has not been shown yet; the fallback is"
           " src/config_fallback.json.")

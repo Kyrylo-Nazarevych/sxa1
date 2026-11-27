@@ -5,6 +5,8 @@
 #   bash scripts/cocotb.sh gl <powered netlist (runs/wokwi/final/pnl/*.pnl.v)> [tag]
 #   FALLBACK=1 ...: as if src/config_fallback.json had been copied over src/config.json
 #   CELLS=yes ... rtl: RTL with the PDK's cell models instead of the behavioural stand-ins (local, for mutation runs)
+# Every run has a memory cap (MEM_KB, default 3 GB) and a wall-clock limit (WALL s, default 2400): a runaway
+# simulation fails instead of freezing the machine.
 # Output: out/cocotb_<mode><tag>/ (results.xml, log); prints the per-test summary.
 MODE=${1:-rtl}
 source ~/ttsetup/env.sh
@@ -19,11 +21,11 @@ make clean > /dev/null 2>&1
 START=$(date +%s)
 if [ "$MODE" = gl ]; then
   cp "$NET" gate_level_netlist.v
-  timeout ${WALL:-2400} env GATES=yes make > ../make.log 2>&1; RC=$?
-  [ $RC -eq 124 ] && echo "TIMEOUT: wall-clock limit ${WALL:-2400} s reached (counted as a failure)" | tee -a ../make.log
+  ( ulimit -v ${MEM_KB:-3000000}; exec setsid timeout -s KILL ${WALL:-2400} env GATES=yes make ) > ../make.log 2>&1; RC=$?
+  [ $RC -eq 124 -o $RC -eq 137 ] && echo "TIMEOUT: wall-clock limit ${WALL:-2400} s reached (counted as a failure)" | tee -a ../make.log
 else
-  timeout ${WALL:-2400} make > ../make.log 2>&1; RC=$?
-  [ $RC -eq 124 ] && echo "TIMEOUT: wall-clock limit ${WALL:-2400} s reached (counted as a failure)" | tee -a ../make.log
+  ( ulimit -v ${MEM_KB:-3000000}; exec setsid timeout -s KILL ${WALL:-2400} make ) > ../make.log 2>&1; RC=$?
+  [ $RC -eq 124 -o $RC -eq 137 ] && echo "TIMEOUT: wall-clock limit ${WALL:-2400} s reached (counted as a failure)" | tee -a ../make.log
 fi
 echo "cocotb $MODE: make rc=$RC in $(( $(date +%s) - START )) s"
 python3 -m cocotb_tools.check_results results.xml > ../check.log 2>&1; echo "check_results rc=$?"

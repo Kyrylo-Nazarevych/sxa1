@@ -125,17 +125,31 @@ w(f"  wire [{N-1}:0] p_on;")
 w(f"  wire [{N-1}:0] p_en;   // the same structures' enables as they reach them, before the bypass (rings: the head's")
 w("                        // enable pin; noisy heaters, chaotic network, threshold inverter: gated by the bypass)")
 w("  wire       p_bsrc;   // ring 0's bypass input (board clock / 2 while the loop is open): 0 = static")
+CO = {i for i, n in enumerate(names) if n in ("fighting drivers", "ring-pair coupling", "threshold-biased inverter",
+                                              "chaotic network", "coupled ring X", "coupled ring Y")}
+
+
 def emit(exprs, bsrc, aggr, eexprs=None):
     for vec, ex in (("p_on", exprs), ("p_en", eexprs)):
         for i in range(N):
+            # absent unless: quiet heaters need !SP_NO_MULTIDRIVE; chaos and oddities need SP_CHAOS_ODD (v5: off);
+            # fighting drivers and coupling need both
+            conds = []
+            if i in CO:
+                conds.append("`ifndef SP_CHAOS_ODD")
             if i in md:
-                w("`ifdef SP_NO_MULTIDRIVE")
-                w(f"  assign {vec}[{i}] = 1'b0;   // {names[i]}: absent in the fallback build")
+                conds.append("`ifdef SP_NO_MULTIDRIVE")
+            if not conds:
+                w(f"  assign {vec}[{i}] = {ex[i]};")
+                continue
+            # nested: absent if any condition says so
+            for cnd in conds:
+                w(cnd)
+                w(f"  assign {vec}[{i}] = 1'b0;   // {names[i]}: absent in this build")
                 w("`else")
-                w(f"  assign {vec}[{i}] = {ex[i]};")
+            w(f"  assign {vec}[{i}] = {ex[i]};")
+            for _ in conds:
                 w("`endif")
-            else:
-                w(f"  assign {vec}[{i}] = {ex[i]};")
     w(f"  assign p_bsrc = {bsrc};")
     w(f"  assign p_aggr = {aggr};")
 

@@ -1,9 +1,14 @@
-# tile-sense: pin and configuration-chain map (architecture version 3, submission build v4)
+# tile-sense: pin and configuration-chain map (architecture version 3, submission build v5)
 
 Version 3 has no registers in the version-1 sense: pins are the direct controls, one serial chain holds the
 settings, and one read multiplexer, addressed straight from the input pins, puts any byte on `uo_out`.
 Source: `src/sp_core.v`, top `tt_um_kyrylo_nazarevych_sense`. Section numbers refer to `ARCHITECTURE.md` (sections 15 and
-15a). Changes of the submission build (v4) against the as-built version 3 are marked **v4**.
+15a). Changes of the submission build against the as-built version 3 are marked **v4** and **v5**.
+
+**v5 (lead's decision): the chaotic network and the oddities (fighting drivers, threshold-biased inverter, coupled
+ring pair X / Y) are not built in** (they come back only with the define `SP_CHAOS_ODD`). Their chain bits (54,
+56-62) have no effect, counter sources 23-25 count 0 and read address 23 reads 0. The Galois ring and the
+statistics mode stay. The only nets with two enabled drivers are the 12 quiet heaters.
 
 ## 1. Pins
 
@@ -78,9 +83,9 @@ oscillator rate), the divided outputs start at divide-by-32, and the beat flop i
 | 50 | DL_FALL | Capture on the falling clock edge |
 | 51 | LW_EN | Long-wire victim ring enable |
 | 53:52 | AG_MODE | Aggressor level for the long-wire pair and leaky variant 3: 0 low, 1 high, 2 clk/2, 3 inverted clk/2 |
-| 54 | CH_EN | Chaotic network enable |
+| 54 | CH_EN | Chaotic network enable (**v5:** not built in, no effect) |
 | 55 | GARO_EN | Galois ring enable |
-| 62:56 | ODD | Oddities: 56 fighting-driver enable, 57 driver A data, 58 driver B data, 59 threshold inverter enable, 60 coupled ring X, 61 ring Y, 62 coupling on. The coupling (an `einvp_1` from each ring into the other, as strong as the `inv_1` it drives against) is strong, not weak |
+| 62:56 | ODD | (**v5:** not built in, no effect.) Oddities: 56 fighting-driver enable, 57 driver A data, 58 driver B data, 59 threshold inverter enable, 60 coupled ring X, 61 ring Y, 62 coupling on. The coupling (an `einvp_1` from each ring into the other, as strong as the `inv_1` it drives against) is strong, not weak |
 
 The chain is the same 63 bits in every phase; bits of absent blocks have no effect.
 
@@ -89,7 +94,7 @@ The chain is the same 63 bits in every phase; bits of absent blocks have no effe
 | Addr | Byte |
 |---|---|
 | 0 | Identity 0x53 |
-| 1 | Version 0x30 + phase (0x34 for the submitted design); **v4:** + 0x08 in the fallback build without two-driver nets (`SP_NO_MULTIDRIVE`: no quiet heaters, no fighting drivers, rings X and Y uncoupled) |
+| 1 | Version 0x30 + phase (0x34 for the submitted design); **v4:** + 0x08 in the fallback build without two-driver nets (`SP_NO_MULTIDRIVE`; in v5 that removes only the 12 quiet heaters) |
 | 2 | Status: [0] chain output, [1] gate as seen by counter C (synchronised), [2] glitch flag, [3] beat flop (retimed by two flops, v4), [4] delay-line launch value of the last capture (cq) |
 | 3, 4 | Counter A bits 7:0, 15:8 (0 while GATE = 1) |
 | 5, 6 | Counter B (0 while GATE = 1) |
@@ -98,7 +103,7 @@ The chain is the same 63 bits in every phase; bits of absent blocks have no effe
 | 12-17 | Leaky nodes: node k of variant v is bit n % 8 of byte 12 + n / 8, n = 12 v + k (variants: 0 plain, 1 high-threshold reader, 2 low-threshold reader, 3 beside the aggressor) |
 | 18-21 | Static latches 0-31 |
 | 22 | Oscillating-release latches 0-7 |
-| 23 | [0] fighting-driver net as read, [1] threshold-biased inverter |
+| 23 | [0] fighting-driver net as read, [1] threshold-biased inverter (**v5:** not built in, reads 0) |
 | 24-31 | 0 |
 
 Absent blocks read 0. **Counters** are 16-bit and free-running; **v4:** cleared to 0 by `rst_n`. Read before and
@@ -120,8 +125,8 @@ flag (sticky) is set when the edge misses tap 12 in some clock.
 | 2-17 | rings 0-15 (2 = reference A, 3 = reference B, 4 = NAND4 ring, 5 = self-timed, ...; list in `sp_core.v`); **v4:** ring 11 (code 13) is 10 stages of `inv_1`, each loaded by the input of one extra `inv_8` (about 20 fF) |
 | 18-21 | ageing rings 0-3 |
 | 22 | long-wire victim ring (**v4:** 24 stages after the head, was 6) |
-| 23, 24 | coupled ring pair X, Y (**v4:** 24 stages after the head each, was 6) |
-| 25 | chaotic network |
+| 23, 24 | coupled ring pair X, Y (**v4:** 24 stages after the head each, was 6; **v5:** not built in, count 0) |
+| 25 | chaotic network (**v5:** not built in, counts 0) |
 | 26 | Galois ring oscillator |
 | 27-30 | none |
 | 31 | on SEL_B: bit-statistics mode (phase 4); on SEL_A: board clock / 2 |
@@ -136,7 +141,7 @@ skew cannot make a sample count twice or be missed.
 **Expected ring frequencies (v4)** from the circuit-simulation stage delays (`scripts/ring_freq.py`,
 `results/ring_freq_v4.txt`; typical corner, no layout): 241 to 588 MHz, all below 600 MHz; at the fast corner
 (1.45 x) the smallest divided output (/ 32) stays at or below about 27 MHz, under the 33 MHz pad limit. The chaotic
-network has no fixed frequency and is not bounded by this.
+network has no fixed frequency and is not bounded by this (v5: not built in).
 
 ## 5. Leaky nodes
 

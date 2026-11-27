@@ -2,8 +2,8 @@
 """MANUAL_GLOBAL_PLACEMENTS for the thermometer pairs and the heater groups (LibreLane step
 Odb.ManualGlobalPlacement: the given cells are moved after global placement, then detailed placement legalises them
 to the nearest free sites).
- - Thermometer block: the cells of ring 0 (inverter), ring 2 (NAND4) and ring 6 (NOR4) interleaved one by one
-   (inv, nand4, nor4, inv, ...) on a grid of 10 cells per row, so each pair shares rows and rail segments.
+ - Thermometer block: the cells of ring 0 (inverter), ring 2 (NAND4) and ring 6 (NOR4) interleaved in proportion
+   (v5) on a grid of 10 cells per row, so each pair shares rows and rail segments and the centroids coincide.
  - Quiet heater group 0 right above the block (near), group 1 in the middle of the tile (mid), group 2 in the far
    corner (far); noisy group 0 right of the block (near), group 1 at the far right of the bottom edge.
    python3 manual_place.py <phase> [noqh] > extra.json      (noqh: fallback build without quiet heaters)"""
@@ -24,11 +24,9 @@ def ring_cells(r):
 
 
 rings = [ring_cells(r) for r in (0, 2, 6) if r < NR]
-seq = []
-while any(rings):
-    for lst in rings:
-        if lst:
-            seq.append(lst.pop(0))
+# v5: proportional interleave (each ring's cells spread evenly over the whole block, by their fractional position
+# in the ring), so the rings' centroids coincide; v3/v4 took them one by one, which left the last rows to ring 0 alone
+seq = [name for _, name in sorted(((k + 0.5) / len(lst), name) for lst in rings for k, name in enumerate(lst))]
 pl = {}
 for k, name in enumerate(seq):
     pl[name] = {"location": [round(X0 + PX * (k % PER_ROW), 2), round(Y0 + PY * (k // PER_ROW), 2)],

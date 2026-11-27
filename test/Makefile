@@ -16,6 +16,10 @@ PROJECT_SOURCES = sp_cells.v sp_core.v tt_um_kyrylo_nazarevych_sense.v
 ifneq ($(shell grep -c '"SP_NO_MULTIDRIVE"' $(SRC_DIR)/config.json),0)
 COMPILE_ARGS    += -DSP_NO_MULTIDRIVE
 endif
+# chaotic network and oddities (off in v5): only with the define SP_CHAOS_ODD in the flow configuration
+ifneq ($(shell grep -c '"SP_CHAOS_ODD"' $(SRC_DIR)/config.json),0)
+COMPILE_ARGS    += -DSP_CHAOS_ODD
+endif
 
 ifneq ($(GATES),yes)
 ifneq ($(CELLS),yes)

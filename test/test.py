@@ -179,6 +179,13 @@ async def start(dut, reset_cycles=70):
     return Host(dut), clock
 
 
+async def co_present(h):
+    """Chaotic network and oddities built in (define SP_CHAOS_ODD; off in v5)?  The threshold-biased inverter reads 1
+    at address 23 bit 1 while it is off (as after the reset); an absent block reads 0."""
+    b = await h.rd(R_ODD)
+    return b is not None and bool(b & 2)
+
+
 async def md_present(h):
     """Version byte bit 3 = 1: fallback build without the two-driver nets (quiet heaters, fighting drivers,
     ring-pair coupling)."""
@@ -303,6 +310,7 @@ async def test_ring_bypass(dut):
     """Every oscillator source in bypass is a path of known count (board clock / 2 through the opened ring)."""
     h, _ = await start(dut)
     c = Chk(dut, "ring bypass")
+    co = await co_present(h)
     w = fld(0, F_BYP, 1, 1)
     w = fld(w, F_RING, 16, 0xFFFF)
     w = fld(w, F_AGE, 4, 0xF)
@@ -315,7 +323,7 @@ async def test_ring_bypass(dut):
         a0, b0, _ = await h.rdall()
         await h.gate_cycles(256)
         a1, b1, _ = await h.rdall()
-        nb = 0 if n == 25 else 128          # 25: chaotic network, no bypass, stopped while BYP = 1
+        nb = 0 if n == 25 or (n in (23, 24) and not co) else 128   # 25: chaos (no bypass); 23, 24: coupled pair
         c.eq(f"A source {n} in bypass", (a1 - a0) & 0xFFFF, nb)
         c.eq(f"B source {n} in bypass", (b1 - b0) & 0xFFFF, nb)
     w = fld(fld(fld(0, F_BYP, 1, 1), F_SELA, 5, 0), F_SELB, 5, 30)
@@ -447,6 +455,11 @@ async def test_oddities(dut):
     """Fighting drivers that agree give a known answer; the threshold-biased inverter reads 1 when off."""
     h, _ = await start(dut)
     c = Chk(dut, "oddities")
+    if not await co_present(h):
+        c.eq("oddities absent (v5 build): address 23 reads 0", await h.rd(R_ODD), 0)
+        dut._log.warning("oddities not built in (SP_CHAOS_ODD off): only the absent byte is checked")
+        c.done()
+        return
     if not await md_present(h):
         dut._log.warning("fallback build: no fighting drivers, nothing to check")
         c.done()
@@ -672,13 +685,14 @@ async def test_reset_state(dut):
     h, _ = await start(dut)
     c = Chk(dut, "reset state")
     md = await md_present(h)
+    co = await co_present(h)
     full = ((1 << 63) - 1) & ~1                    # every bit 1 except BYP
     if not STRUCT:
         # positive control (RTL): with the word in place and no reset every probe reads on
         await h.shift_cfg(full)
         await ClockCycles(dut.clk, 2)
         x = v(dut.p_on)
-        exp = ((1 << len(PROBES)) - 1) & ~(0 if md else ((1 << 12) - 1) | (3 << 20))
+        exp = probe_mask(list(range(len(PROBES))), md, co)
         c.eq("positive control: every structure on with the full word and no reset", x, exp)
         await h.shift_cfg(full, keep_shift=True)   # reshift (the rings stop while shifting) and keep CFG_SHIFT
     else:
@@ -687,7 +701,7 @@ async def test_reset_state(dut):
         await h.shift_cfg(full, keep_shift=True)
     # still shifting: BYP is forced, so only the chain-driven heaters, fighting drivers and coupling are on
     x = v(dut.p_on)
-    exp_sh = sum(1 << i for i in P_CHAIN) if md else 0
+    exp_sh = probe_mask(sorted(P_CHAIN), md, co)
     c.eq("while shifting: only quiet heaters, fighting drivers and coupling on", x, exp_sh)
     # 5 ns after the last shift edge (clock high): reset asserted, 5 ns later CFG_SHIFT released (the clock gate
     # stays open through the reset); checked 34 ns after the edge, before the next rising edge moves the chain
@@ -778,6 +792,7 @@ async def test_ring_sources(dut):
     with its own enable off must count 0 (a ring that never runs, or an inverted enable, fails here)."""
     h, _ = await start(dut)
     c = Chk(dut, "ring sources")
+    co = await co_present(h)
     T = 400 * CLK_NS
     for n in range(2, 27):
         for on in (1, 0):
@@ -788,7 +803,9 @@ async def test_ring_sources(dut):
             await h.gate_cycles(400)
             a1, b1, _ = await h.rdall()
             na, nb = (a1 - a0) & 0xFFFF, (b1 - b0) & 0xFFFF
-            if not on:
+            if n in (23, 24, 25) and not co:
+                c.eq(f"source {n} (block not built in) counts 0", (na, nb), (0, 0))
+            elif not on:
                 c.eq(f"source {n} with its enable off counts 0 (A)", na, 0)
                 c.eq(f"source {n} with its enable off counts 0 (B)", nb, 0)
             elif n in SRC_PER:
@@ -810,10 +827,13 @@ EN_PROBE.update({F_LW: 44, F_CH: 23, F_GARO: 47, F_ODD: 20, F_ODD + 3: 22, F_ODD
                  F_ODD + 6: 21})
 
 
-def probe_mask(bits, md=True):
+CO_BITS = (20, 21, 22, 23, 45, 46)            # fighting drivers, coupling, threshold inverter, chaos, rings X / Y
+
+
+def probe_mask(bits, md=True, co=True):
     m = 0
     for b in (bits if isinstance(bits, list) else [bits]):
-        if md or not (b < 12 or b in (20, 21)):
+        if (md or not (b < 12 or b in (20, 21))) and (co or b not in CO_BITS):
             m |= 1 << b
     return m
 
@@ -828,6 +848,7 @@ async def test_enable_map(dut):
     h, _ = await start(dut)
     c = Chk(dut, "enable map")
     md = await md_present(h)
+    co = await co_present(h)
     BYPG = (12, 13, 14, 15, 16, 17, 18, 19, 22, 23)   # noisy heaters, threshold inverter, chaos: gated by the bypass
     if STRUCT:
         # with the cell models a closed loop has zero delay and never settles: BYP stays 1 and the enables are seen
@@ -838,19 +859,19 @@ async def test_enable_map(dut):
         if STRUCT:
             await h.shift_cfg((1 << bit) | 1)    # BYP = 1, only this enable
             await Timer(20, unit="ns")
-            exp = probe_mask(EN_PROBE[bit], md) & ~sum(1 << b for b in BYPG)
+            exp = probe_mask(EN_PROBE[bit], md, co) & ~sum(1 << b for b in BYPG)
             x = v(dut.p_en)
         else:
             await h.shift_cfg(1 << bit)          # BYP = 0, only this enable: the structure runs
             await Timer(20, unit="ns")
-            exp = probe_mask(EN_PROBE[bit], md)
+            exp = probe_mask(EN_PROBE[bit], md, co)
             x = v(dut.p_on)
         c.eq(f"chain bit {bit} alone: structures on", None if x is None else on_list(x), on_list(exp))
     allw = (ALL_EN | sum(1 << (F_QH + g) for g in range(3)) | sum(1 << (F_NH + g) for g in range(2))
             | (1 << (F_ODD + 3)) | (1 << (F_ODD + 6)) | (1 << F_ODD) | 1)
     await h.shift_cfg(allw)
     await Timer(20, unit="ns")
-    exp = probe_mask(list(range(12)) + [20, 21], md)
+    exp = probe_mask(list(range(12)) + [20, 21], md, co)
     x = v(dut.p_on)
     c.eq("all enables with BYP = 1: only quiet heaters, fighting drivers, coupling on",
          None if x is None else on_list(x), on_list(exp))
@@ -1122,9 +1143,10 @@ async def test_structure(dut):
             c.eq(f"ring {r}: stage cells", (sorted(set(st)), len(st)), ([types[rt[r]]], rl[r]))
     ld = [t for n, t in cm.items() if re.search(r"u_rings\.g_r\[11\]\..*pk_ld$", n)]
     c.eq("ring 11: one inv_8 load per stage", (sorted(set(ld)), len(ld)), (["inv_8"], 10))
+    co = any(".u_odd." in k for k in cm)
     for name, pat, n in (("long-wire victim", r"u_lwire\.u_v\.g_conv\.g_st\[\d+\]\..*pk_c$", 24),
-                         ("coupled ring X", r"u_odd\.g_st\[\d+\]\.pk_cx$", 24),
-                         ("coupled ring Y", r"u_odd\.g_st\[\d+\]\.pk_cy$", 24)):
+                         ("coupled ring X", r"u_odd\.g_st\[\d+\]\.pk_cx$", 24 if co else 0),
+                         ("coupled ring Y", r"u_odd\.g_st\[\d+\]\.pk_cy$", 24 if co else 0)):
         c.eq(f"{name}: stages", len([1 for k in cm if re.search(pat, k)]), n)
     nl = [t for n, t in cm.items() if re.search(r"u_lat\.u_(st|os)\.g_c\[\d+\]\..*pk_[ab]$", n)]
     c.eq("latch cells: 80 nand3_1", (sorted(set(nl)), len(nl)), (["nand3_1"], 80))

@@ -27,7 +27,7 @@ case $MODE in
            $PDKV/primitives.v $PDKV/sky130_fd_sc_hd.v $NET $TB || exit 1 ;;
 esac
 START=$(date +%s)
-timeout ${WALL:-1200} vvp -n $BIN > $LOG 2>&1
-[ $? -eq 124 ] && echo "TB RESULT: FAIL wall-clock limit ${WALL:-1200} s reached (simulation hung)" >> $LOG
+( ulimit -v ${MEM_KB:-3000000}; exec timeout -s KILL ${WALL:-1200} vvp -n $BIN ) > $LOG 2>&1
+RC=$?; [ $RC -eq 124 -o $RC -eq 137 ] && echo "TB RESULT: FAIL wall-clock limit ${WALL:-1200} s reached (simulation hung)" >> $LOG
 echo "$MODE phase $PH: $(grep -E 'TB RESULT' $LOG | tail -1) ($(( $(date +%s) - START )) s)"
 grep -E "^FAIL" $LOG | head -20

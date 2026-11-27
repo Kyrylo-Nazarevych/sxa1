@@ -25,12 +25,14 @@ if phase is None and run:
     phase = re.search(r'SP_PHASE=(\d)', cfg).group(1)
     probe = 'SP_PROBE' in cfg
     nomd = 'SP_NO_MULTIDRIVE' in cfg
+    chod = 'SP_CHAOS_ODD' in cfg
 else:
-    probe = nomd = False
+    probe = nomd = chod = False
 phase = phase or "4"
 SIG_ONLY = net == "--signature"
 if SIG_ONLY:
     nomd = "SP_NO_MULTIDRIVE" in " ".join(sys.argv[3:])
+    chod = "SP_CHAOS_ODD" in " ".join(sys.argv[3:])
 YOSYS = os.path.expanduser("~/oss-cad-suite/bin/yosys")
 
 OUTPUTS = {"X", "Y", "Z", "Q", "Q_N", "HI", "LO"}
@@ -52,6 +54,7 @@ def signature(cells, md=True):
     long-wire and coupled-ring lengths, latch cells, heater cells.  Returns a list of findings."""
     c = {n: t.replace("sky130_fd_sc_hd__", "") for n, t in cells.items()}
     bad = []
+    co = any(".u_odd." in n for n in c)     # oddities built in (SP_CHAOS_ODD; off in v5)
 
     def chk(what, got, exp):
         if got != exp:
@@ -72,8 +75,8 @@ def signature(cells, md=True):
     ld = [t for n, t in c.items() if re.search(r"u_rings\.g_r\[11\]\..*pk_ld$", n)]
     chk("ring 11 stage loads", (sorted(set(ld)), len(ld)), (["inv_8"], 10))
     for name, pat, n in (("long-wire victim stages", r"u_lwire\.u_v\.g_conv\.g_st\[\d+\]\..*pk_c$", 24),
-                         ("coupled ring X stages", r"u_odd\.g_st\[\d+\]\.pk_cx$", 24),
-                         ("coupled ring Y stages", r"u_odd\.g_st\[\d+\]\.pk_cy$", 24),
+                         ("coupled ring X stages", r"u_odd\.g_st\[\d+\]\.pk_cx$", 24 if co else 0),
+                         ("coupled ring Y stages", r"u_odd\.g_st\[\d+\]\.pk_cy$", 24 if co else 0),
                          ("ageing ring stages", r"u_age\.g_r\[\d+\]\.u_ring\.g_conv\.g_st\[\d+\]\..*pk_c$", 72)):
         chk(name, len([1 for k in c if re.search(pat, k)]), n)
     nl = [t for n, t in c.items() if re.search(r"u_lat\.u_(st|os)\.g_c\[\d+\]\..*pk_[ab]$", n)]
@@ -105,7 +108,7 @@ lib = subprocess.run("ls ~/ttsetup/pdk/ciel/sky130/versions/*/sky130A/libs.ref/s
                      "sky130_fd_sc_hd__tt_025C_1v80.lib | head -1", shell=True, capture_output=True,
                      text=True).stdout.strip()
 ys = f"""read_liberty -lib {lib}
-read_verilog -DSP_PHASE={phase} {'-DSP_PROBE' if probe else ''} {'-DSP_NO_MULTIDRIVE' if nomd else ''} {src}/sp_cells.v {src}/sp_core.v {src}/tt_um_kyrylo_nazarevych_sense.v
+read_verilog -DSP_PHASE={phase} {'-DSP_PROBE' if probe else ''} {'-DSP_NO_MULTIDRIVE' if nomd else ''} {'-DSP_CHAOS_ODD' if chod else ''} {src}/sp_cells.v {src}/sp_core.v {src}/tt_um_kyrylo_nazarevych_sense.v
 hierarchy -check -top tt_um_kyrylo_nazarevych_sense
 proc
 flatten

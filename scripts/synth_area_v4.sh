@@ -3,7 +3,8 @@
 # (hand-instantiated, keep).  Same cell restrictions as the layout flow (src/synth_exclude_small.cells and
 # src/pnr_exclude.cells).  Variants: phases 1-4, phase 4 without the 15a additions, phase 1 + probe.
 #   bash scripts/synth_area_v4.sh   -> out/synth_v4/<variant>_{hier,flat}.{json,stat,log}; then the area table
-# Variants: p4 (submitted), p4nomd (fallback), p4noC1 / p4noC (Class C removed in the lead's order).
+# Variants: p5 (submitted v5: no chaotic network, no oddities), p5fb (its fallback without quiet heaters), v4full
+# (v5 source with SP_CHAOS_ODD = the v4 build), p5nogs (also without Galois ring and statistics mode).
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 LIB=$(ls ~/ttsetup/pdk/ciel/sky130/versions/*/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__tt_025C_1v80.lib | head -1)
 YOSYS=~/oss-cad-suite/bin/yosys
@@ -34,10 +35,11 @@ EOF
 }
 # at most 4 Yosys runs at a time; Class C removal order of the lead: chaotic network and oddities, then Galois ring and
 # statistics mode (parameters through chparam on the top's sp_core instance are awkward: defines of sp_core below)
-run p4 "-DSP_PHASE=4" &
-run p4nomd "-DSP_PHASE=4 -DSP_NO_MULTIDRIVE" &
+# two Yosys runs at a time (memory rules of the v5 round)
+run p5 "-DSP_PHASE=4" &
+run p5fb "-DSP_PHASE=4 -DSP_NO_MULTIDRIVE" &
 wait
-run p4noC1 "-DSP_PHASE=4 -DSP_NOC1" &
-run p4noC "-DSP_PHASE=4 -DSP_NOC" &
+run v4full "-DSP_PHASE=4 -DSP_CHAOS_ODD" &
+run p5nogs "-DSP_PHASE=4 -DSP_NO_GARO_STAT" &
 wait
 python3 $ROOT/scripts/area_table_v4.py $OUT

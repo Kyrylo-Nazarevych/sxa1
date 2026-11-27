@@ -39,6 +39,11 @@ module tb_selfcheck;
   localparam E_NLEAK = (PH >= 3) ? 12 : 2;
   localparam E_AGE = (PH >= 2), E_DL = (PH >= 2), E_LAT = (PH >= 3), E_LW = (PH >= 3);
   localparam E_C = (PH >= 4) || PROBE;       // chaos, Galois ring, oddities, statistics mode
+`ifdef SP_CHAOS_ODD
+  localparam E_CO = E_C;                     // chaotic network and oddities (v5: off unless SP_CHAOS_ODD)
+`else
+  localparam E_CO = 0;
+`endif
 `ifdef SP_NO_MULTIDRIVE
   localparam E_MD = 0;                       // fallback build: no fighting drivers, no quiet heaters
 `else
@@ -250,7 +255,8 @@ module tb_selfcheck;
     w = fld(w, F_LW, 1, 1); w = fld(w, F_ODD, 7, 7'h30); w = fld(w, F_GARO, 1, 1);
     for (n = 2; n <= 26; n = n + 1) begin
       // presence of source n and its expected bypass count (chaotic network: no bypass, stopped: 0)
-      if (n < 18) v = (n - 2 < E_NR); else if (n < 22) v = E_AGE; else if (n == 22) v = E_LW; else v = E_C;
+      if (n < 18) v = (n - 2 < E_NR); else if (n < 22) v = E_AGE; else if (n == 22) v = E_LW;
+      else if (n < 26) v = E_CO; else v = E_C;
       if (v || n == 2 + E_NR) begin
         w = fld(w, F_SELA, 5, n); w = fld(w, F_SELB, 5, n);
         shift_cfg(w);
@@ -341,7 +347,7 @@ module tb_selfcheck;
 
     // ------------------------------------------------------------ 8. oddities (fighting drivers agree = known answer)
     $display("[%0t ns] section 8", $time / 1000);
-    if (E_C && E_MD) begin
+    if (E_CO && E_MD) begin
       w = fld(63'd0, F_BYP, 1, 1); w = fld(w, F_ODD, 7, 7'b0000_111); shift_cfg(w);
       rd(R_ODD, r8); check("fighting drivers agree 1", r8[0], 1'b1);
       w = fld(w, F_ODD, 7, 7'b0000_001); shift_cfg(w);

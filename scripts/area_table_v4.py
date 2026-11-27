@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Area table of the version-4 (submission) design per block and per build variant, from the Yosys stat -json files of
-scripts/synth_area_v4.sh.  Writes results/areas_v4.txt and results/areas_v4.csv (variants: p4 full, p4nomd fallback without two-driver nets, p4noC1 without chaotic network and oddities, p4noC also without Galois ring and statistics mode).
+scripts/synth_area_v4.sh.  Writes results/areas_v5.txt and results/areas_v5.csv (variants: v4full = v5 source with SP_CHAOS_ODD, p5 submitted, p5fb fallback without quiet heaters, p5nogs also without Galois ring and statistics mode).
 Targets: ARCHITECTURE.md section 15 table (15a: about 100 um2 more, Class C)."""
 import json, os, re, sys
 
 OUT = sys.argv[1]
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(OUT)))
 RES = os.path.join(ROOT, "results")
-VARIANTS = ["p4", "p4nomd", "p4noC1", "p4noC"]
+VARIANTS = ["v4full", "p5", "p5fb", "p5nogs"]
 
 ROWS = [  # (label, module base names, target um2 or None, group)
     ("Counter A (16-bit ripple + gate sync)", ["sp_ripple#0"], None),
@@ -107,6 +107,6 @@ lines.append(f"{'  flattened total / 11,500 um2 comfortable limit':66s}" +
 csv.append("TOTAL hierarchical," + ",".join(f"{hier[v]:.1f}" for v in vs) + ",9920")
 csv.append("TOTAL flattened," + ",".join(f"{flat[v][0]:.1f}" if v in flat else "" for v in vs) + ",")
 os.makedirs(RES, exist_ok=True)
-open(os.path.join(RES, "areas_v4.txt"), "w").write("\n".join(lines) + "\n")
-open(os.path.join(RES, "areas_v4.csv"), "w").write("\n".join(csv) + "\n")
+open(os.path.join(RES, "areas_v5.txt"), "w").write("\n".join(lines) + "\n")
+open(os.path.join(RES, "areas_v5.csv"), "w").write("\n".join(csv) + "\n")
 print("\n".join(lines))

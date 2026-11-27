@@ -69,62 +69,62 @@ module tb ();
 `endif
 `ifdef GL_TEST
 `ifdef SP_NO_MULTIDRIVE
-  assign p_on[0] = 1'b0;   // quiet heater 0: absent in the fallback build
+  assign p_on[0] = 1'b0;   // quiet heater 0: absent in this build
 `else
   assign p_on[0] = (user_project.\u_core.g_qh.u_qheat.g_u[0].u_qh.pk_hp .TE & ~user_project.\u_core.g_qh.u_qheat.g_u[0].u_qh.pk_hn .TE_B);
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_on[1] = 1'b0;   // quiet heater 1: absent in the fallback build
+  assign p_on[1] = 1'b0;   // quiet heater 1: absent in this build
 `else
   assign p_on[1] = (user_project.\u_core.g_qh.u_qheat.g_u[1].u_qh.pk_hp .TE & ~user_project.\u_core.g_qh.u_qheat.g_u[1].u_qh.pk_hn .TE_B);
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_on[2] = 1'b0;   // quiet heater 2: absent in the fallback build
+  assign p_on[2] = 1'b0;   // quiet heater 2: absent in this build
 `else
   assign p_on[2] = (user_project.\u_core.g_qh.u_qheat.g_u[2].u_qh.pk_hp .TE & ~user_project.\u_core.g_qh.u_qheat.g_u[2].u_qh.pk_hn .TE_B);
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_on[3] = 1'b0;   // quiet heater 3: absent in the fallback build
+  assign p_on[3] = 1'b0;   // quiet heater 3: absent in this build
 `else
   assign p_on[3] = (user_project.\u_core.g_qh.u_qheat.g_u[3].u_qh.pk_hp .TE & ~user_project.\u_core.g_qh.u_qheat.g_u[3].u_qh.pk_hn .TE_B);
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_on[4] = 1'b0;   // quiet heater 4: absent in the fallback build
+  assign p_on[4] = 1'b0;   // quiet heater 4: absent in this build
 `else
   assign p_on[4] = (user_project.\u_core.g_qh.u_qheat.g_u[4].u_qh.pk_hp .TE & ~user_project.\u_core.g_qh.u_qheat.g_u[4].u_qh.pk_hn .TE_B);
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_on[5] = 1'b0;   // quiet heater 5: absent in the fallback build
+  assign p_on[5] = 1'b0;   // quiet heater 5: absent in this build
 `else
   assign p_on[5] = (user_project.\u_core.g_qh.u_qheat.g_u[5].u_qh.pk_hp .TE & ~user_project.\u_core.g_qh.u_qheat.g_u[5].u_qh.pk_hn .TE_B);
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_on[6] = 1'b0;   // quiet heater 6: absent in the fallback build
+  assign p_on[6] = 1'b0;   // quiet heater 6: absent in this build
 `else
   assign p_on[6] = (user_project.\u_core.g_qh.u_qheat.g_u[6].u_qh.pk_hp .TE & ~user_project.\u_core.g_qh.u_qheat.g_u[6].u_qh.pk_hn .TE_B);
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_on[7] = 1'b0;   // quiet heater 7: absent in the fallback build
+  assign p_on[7] = 1'b0;   // quiet heater 7: absent in this build
 `else
   assign p_on[7] = (user_project.\u_core.g_qh.u_qheat.g_u[7].u_qh.pk_hp .TE & ~user_project.\u_core.g_qh.u_qheat.g_u[7].u_qh.pk_hn .TE_B);
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_on[8] = 1'b0;   // quiet heater 8: absent in the fallback build
+  assign p_on[8] = 1'b0;   // quiet heater 8: absent in this build
 `else
   assign p_on[8] = (user_project.\u_core.g_qh.u_qheat.g_u[8].u_qh.pk_hp .TE & ~user_project.\u_core.g_qh.u_qheat.g_u[8].u_qh.pk_hn .TE_B);
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_on[9] = 1'b0;   // quiet heater 9: absent in the fallback build
+  assign p_on[9] = 1'b0;   // quiet heater 9: absent in this build
 `else
   assign p_on[9] = (user_project.\u_core.g_qh.u_qheat.g_u[9].u_qh.pk_hp .TE & ~user_project.\u_core.g_qh.u_qheat.g_u[9].u_qh.pk_hn .TE_B);
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_on[10] = 1'b0;   // quiet heater 10: absent in the fallback build
+  assign p_on[10] = 1'b0;   // quiet heater 10: absent in this build
 `else
   assign p_on[10] = (user_project.\u_core.g_qh.u_qheat.g_u[10].u_qh.pk_hp .TE & ~user_project.\u_core.g_qh.u_qheat.g_u[10].u_qh.pk_hn .TE_B);
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_on[11] = 1'b0;   // quiet heater 11: absent in the fallback build
+  assign p_on[11] = 1'b0;   // quiet heater 11: absent in this build
 `else
   assign p_on[11] = (user_project.\u_core.g_qh.u_qheat.g_u[11].u_qh.pk_hp .TE & ~user_project.\u_core.g_qh.u_qheat.g_u[11].u_qh.pk_hn .TE_B);
 `endif
@@ -136,18 +136,34 @@ module tb ();
   assign p_on[17] = user_project.\u_core.g_nh.u_nheat.g_u[5].u_nh.pk_ne .A;
   assign p_on[18] = user_project.\u_core.g_nh.u_nheat.g_u[6].u_nh.pk_ne .A;
   assign p_on[19] = user_project.\u_core.g_nh.u_nheat.g_u[7].u_nh.pk_ne .A;
+`ifndef SP_CHAOS_ODD
+  assign p_on[20] = 1'b0;   // fighting drivers: absent in this build
+`else
 `ifdef SP_NO_MULTIDRIVE
-  assign p_on[20] = 1'b0;   // fighting drivers: absent in the fallback build
+  assign p_on[20] = 1'b0;   // fighting drivers: absent in this build
 `else
   assign p_on[20] = (user_project.\u_core.g_odd.u_odd.g_fight.pk_fa .TE & user_project.\u_core.g_odd.u_odd.g_fight.pk_fb .TE);
 `endif
+`endif
+`ifndef SP_CHAOS_ODD
+  assign p_on[21] = 1'b0;   // ring-pair coupling: absent in this build
+`else
 `ifdef SP_NO_MULTIDRIVE
-  assign p_on[21] = 1'b0;   // ring-pair coupling: absent in the fallback build
+  assign p_on[21] = 1'b0;   // ring-pair coupling: absent in this build
 `else
   assign p_on[21] = (user_project.\u_core.g_odd.u_odd.g_cpl.pk_kxy .TE & user_project.\u_core.g_odd.u_odd.g_cpl.pk_kyx .TE);
 `endif
+`endif
+`ifndef SP_CHAOS_ODD
+  assign p_on[22] = 1'b0;   // threshold-biased inverter: absent in this build
+`else
   assign p_on[22] = user_project.\u_core.g_odd.u_odd.pk_tb .A;
+`endif
+`ifndef SP_CHAOS_ODD
+  assign p_on[23] = 1'b0;   // chaotic network: absent in this build
+`else
   assign p_on[23] = user_project.\u_core.g_ch.u_chaos.pk_en ;
+`endif
   assign p_on[24] = ~user_project.\u_core.u_rings.g_r[0].g_on.u_ring.g_conv.pk_hd .S;
   assign p_on[25] = ~user_project.\u_core.u_rings.g_r[1].g_on.u_ring.g_conv.pk_hd .S;
   assign p_on[26] = ~user_project.\u_core.u_rings.g_r[2].g_on.u_ring.g_conv.pk_hd .S;
@@ -169,66 +185,74 @@ module tb ();
   assign p_on[42] = ~user_project.\u_core.g_age.u_age.g_r[2].u_ring.g_conv.pk_hd .S;
   assign p_on[43] = ~user_project.\u_core.g_age.u_age.g_r[3].u_ring.g_conv.pk_hd .S;
   assign p_on[44] = ~user_project.\u_core.g_lw.u_lwire.u_v.g_conv.pk_hd .S;
+`ifndef SP_CHAOS_ODD
+  assign p_on[45] = 1'b0;   // coupled ring X: absent in this build
+`else
   assign p_on[45] = ~user_project.\u_core.g_odd.u_odd.pk_hx .S;
+`endif
+`ifndef SP_CHAOS_ODD
+  assign p_on[46] = 1'b0;   // coupled ring Y: absent in this build
+`else
   assign p_on[46] = ~user_project.\u_core.g_odd.u_odd.pk_hy .S;
+`endif
   assign p_on[47] = ~user_project.\u_core.g_garo.u_garo.pk_hd .S;
 `ifdef SP_NO_MULTIDRIVE
-  assign p_en[0] = 1'b0;   // quiet heater 0: absent in the fallback build
+  assign p_en[0] = 1'b0;   // quiet heater 0: absent in this build
 `else
   assign p_en[0] = (user_project.\u_core.g_qh.u_qheat.g_u[0].u_qh.pk_hp .TE & ~user_project.\u_core.g_qh.u_qheat.g_u[0].u_qh.pk_hn .TE_B);
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_en[1] = 1'b0;   // quiet heater 1: absent in the fallback build
+  assign p_en[1] = 1'b0;   // quiet heater 1: absent in this build
 `else
   assign p_en[1] = (user_project.\u_core.g_qh.u_qheat.g_u[1].u_qh.pk_hp .TE & ~user_project.\u_core.g_qh.u_qheat.g_u[1].u_qh.pk_hn .TE_B);
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_en[2] = 1'b0;   // quiet heater 2: absent in the fallback build
+  assign p_en[2] = 1'b0;   // quiet heater 2: absent in this build
 `else
   assign p_en[2] = (user_project.\u_core.g_qh.u_qheat.g_u[2].u_qh.pk_hp .TE & ~user_project.\u_core.g_qh.u_qheat.g_u[2].u_qh.pk_hn .TE_B);
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_en[3] = 1'b0;   // quiet heater 3: absent in the fallback build
+  assign p_en[3] = 1'b0;   // quiet heater 3: absent in this build
 `else
   assign p_en[3] = (user_project.\u_core.g_qh.u_qheat.g_u[3].u_qh.pk_hp .TE & ~user_project.\u_core.g_qh.u_qheat.g_u[3].u_qh.pk_hn .TE_B);
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_en[4] = 1'b0;   // quiet heater 4: absent in the fallback build
+  assign p_en[4] = 1'b0;   // quiet heater 4: absent in this build
 `else
   assign p_en[4] = (user_project.\u_core.g_qh.u_qheat.g_u[4].u_qh.pk_hp .TE & ~user_project.\u_core.g_qh.u_qheat.g_u[4].u_qh.pk_hn .TE_B);
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_en[5] = 1'b0;   // quiet heater 5: absent in the fallback build
+  assign p_en[5] = 1'b0;   // quiet heater 5: absent in this build
 `else
   assign p_en[5] = (user_project.\u_core.g_qh.u_qheat.g_u[5].u_qh.pk_hp .TE & ~user_project.\u_core.g_qh.u_qheat.g_u[5].u_qh.pk_hn .TE_B);
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_en[6] = 1'b0;   // quiet heater 6: absent in the fallback build
+  assign p_en[6] = 1'b0;   // quiet heater 6: absent in this build
 `else
   assign p_en[6] = (user_project.\u_core.g_qh.u_qheat.g_u[6].u_qh.pk_hp .TE & ~user_project.\u_core.g_qh.u_qheat.g_u[6].u_qh.pk_hn .TE_B);
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_en[7] = 1'b0;   // quiet heater 7: absent in the fallback build
+  assign p_en[7] = 1'b0;   // quiet heater 7: absent in this build
 `else
   assign p_en[7] = (user_project.\u_core.g_qh.u_qheat.g_u[7].u_qh.pk_hp .TE & ~user_project.\u_core.g_qh.u_qheat.g_u[7].u_qh.pk_hn .TE_B);
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_en[8] = 1'b0;   // quiet heater 8: absent in the fallback build
+  assign p_en[8] = 1'b0;   // quiet heater 8: absent in this build
 `else
   assign p_en[8] = (user_project.\u_core.g_qh.u_qheat.g_u[8].u_qh.pk_hp .TE & ~user_project.\u_core.g_qh.u_qheat.g_u[8].u_qh.pk_hn .TE_B);
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_en[9] = 1'b0;   // quiet heater 9: absent in the fallback build
+  assign p_en[9] = 1'b0;   // quiet heater 9: absent in this build
 `else
   assign p_en[9] = (user_project.\u_core.g_qh.u_qheat.g_u[9].u_qh.pk_hp .TE & ~user_project.\u_core.g_qh.u_qheat.g_u[9].u_qh.pk_hn .TE_B);
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_en[10] = 1'b0;   // quiet heater 10: absent in the fallback build
+  assign p_en[10] = 1'b0;   // quiet heater 10: absent in this build
 `else
   assign p_en[10] = (user_project.\u_core.g_qh.u_qheat.g_u[10].u_qh.pk_hp .TE & ~user_project.\u_core.g_qh.u_qheat.g_u[10].u_qh.pk_hn .TE_B);
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_en[11] = 1'b0;   // quiet heater 11: absent in the fallback build
+  assign p_en[11] = 1'b0;   // quiet heater 11: absent in this build
 `else
   assign p_en[11] = (user_project.\u_core.g_qh.u_qheat.g_u[11].u_qh.pk_hp .TE & ~user_project.\u_core.g_qh.u_qheat.g_u[11].u_qh.pk_hn .TE_B);
 `endif
@@ -240,18 +264,34 @@ module tb ();
   assign p_en[17] = user_project.\u_core.g_nh.u_nheat.g_u[5].u_nh.pk_ne .A;
   assign p_en[18] = user_project.\u_core.g_nh.u_nheat.g_u[6].u_nh.pk_ne .A;
   assign p_en[19] = user_project.\u_core.g_nh.u_nheat.g_u[7].u_nh.pk_ne .A;
+`ifndef SP_CHAOS_ODD
+  assign p_en[20] = 1'b0;   // fighting drivers: absent in this build
+`else
 `ifdef SP_NO_MULTIDRIVE
-  assign p_en[20] = 1'b0;   // fighting drivers: absent in the fallback build
+  assign p_en[20] = 1'b0;   // fighting drivers: absent in this build
 `else
   assign p_en[20] = (user_project.\u_core.g_odd.u_odd.g_fight.pk_fa .TE & user_project.\u_core.g_odd.u_odd.g_fight.pk_fb .TE);
 `endif
+`endif
+`ifndef SP_CHAOS_ODD
+  assign p_en[21] = 1'b0;   // ring-pair coupling: absent in this build
+`else
 `ifdef SP_NO_MULTIDRIVE
-  assign p_en[21] = 1'b0;   // ring-pair coupling: absent in the fallback build
+  assign p_en[21] = 1'b0;   // ring-pair coupling: absent in this build
 `else
   assign p_en[21] = (user_project.\u_core.g_odd.u_odd.g_cpl.pk_kxy .TE & user_project.\u_core.g_odd.u_odd.g_cpl.pk_kyx .TE);
 `endif
+`endif
+`ifndef SP_CHAOS_ODD
+  assign p_en[22] = 1'b0;   // threshold-biased inverter: absent in this build
+`else
   assign p_en[22] = user_project.\u_core.g_odd.u_odd.pk_tb .A;
+`endif
+`ifndef SP_CHAOS_ODD
+  assign p_en[23] = 1'b0;   // chaotic network: absent in this build
+`else
   assign p_en[23] = user_project.\u_core.g_ch.u_chaos.pk_en ;
+`endif
   assign p_en[24] = user_project.\u_core.u_rings.g_r[0].g_on.u_ring.g_conv.u_sn .B;
   assign p_en[25] = user_project.\u_core.u_rings.g_r[1].g_on.u_ring.g_conv.u_sn .B;
   assign p_en[26] = user_project.\u_core.u_rings.g_r[2].g_on.u_ring.g_conv.u_sn .B;
@@ -273,69 +313,77 @@ module tb ();
   assign p_en[42] = user_project.\u_core.g_age.u_age.g_r[2].u_ring.g_conv.u_sn .B;
   assign p_en[43] = user_project.\u_core.g_age.u_age.g_r[3].u_ring.g_conv.u_sn .B;
   assign p_en[44] = user_project.\u_core.g_lw.u_lwire.u_v.g_conv.u_sn .B;
+`ifndef SP_CHAOS_ODD
+  assign p_en[45] = 1'b0;   // coupled ring X: absent in this build
+`else
   assign p_en[45] = user_project.\u_core.g_odd.u_odd.u_snx .B;
+`endif
+`ifndef SP_CHAOS_ODD
+  assign p_en[46] = 1'b0;   // coupled ring Y: absent in this build
+`else
   assign p_en[46] = user_project.\u_core.g_odd.u_odd.u_sny .B;
+`endif
   assign p_en[47] = user_project.\u_core.g_garo.u_garo.u_sn .B;
   assign p_bsrc = user_project.\u_core.u_rings.g_r[0].g_on.u_ring.g_conv.pk_hd .A1;
   assign p_aggr = user_project.\u_core.g_lw.u_lwire.pk_al0 .A;
 `elsif SP_CELLS
 `ifdef SP_NO_MULTIDRIVE
-  assign p_on[0] = 1'b0;   // quiet heater 0: absent in the fallback build
+  assign p_on[0] = 1'b0;   // quiet heater 0: absent in this build
 `else
   assign p_on[0] = (user_project.u_core.g_qh.u_qheat.g_u[0].u_qh.pk_hp.TE & ~user_project.u_core.g_qh.u_qheat.g_u[0].u_qh.pk_hn.TE_B);
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_on[1] = 1'b0;   // quiet heater 1: absent in the fallback build
+  assign p_on[1] = 1'b0;   // quiet heater 1: absent in this build
 `else
   assign p_on[1] = (user_project.u_core.g_qh.u_qheat.g_u[1].u_qh.pk_hp.TE & ~user_project.u_core.g_qh.u_qheat.g_u[1].u_qh.pk_hn.TE_B);
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_on[2] = 1'b0;   // quiet heater 2: absent in the fallback build
+  assign p_on[2] = 1'b0;   // quiet heater 2: absent in this build
 `else
   assign p_on[2] = (user_project.u_core.g_qh.u_qheat.g_u[2].u_qh.pk_hp.TE & ~user_project.u_core.g_qh.u_qheat.g_u[2].u_qh.pk_hn.TE_B);
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_on[3] = 1'b0;   // quiet heater 3: absent in the fallback build
+  assign p_on[3] = 1'b0;   // quiet heater 3: absent in this build
 `else
   assign p_on[3] = (user_project.u_core.g_qh.u_qheat.g_u[3].u_qh.pk_hp.TE & ~user_project.u_core.g_qh.u_qheat.g_u[3].u_qh.pk_hn.TE_B);
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_on[4] = 1'b0;   // quiet heater 4: absent in the fallback build
+  assign p_on[4] = 1'b0;   // quiet heater 4: absent in this build
 `else
   assign p_on[4] = (user_project.u_core.g_qh.u_qheat.g_u[4].u_qh.pk_hp.TE & ~user_project.u_core.g_qh.u_qheat.g_u[4].u_qh.pk_hn.TE_B);
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_on[5] = 1'b0;   // quiet heater 5: absent in the fallback build
+  assign p_on[5] = 1'b0;   // quiet heater 5: absent in this build
 `else
   assign p_on[5] = (user_project.u_core.g_qh.u_qheat.g_u[5].u_qh.pk_hp.TE & ~user_project.u_core.g_qh.u_qheat.g_u[5].u_qh.pk_hn.TE_B);
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_on[6] = 1'b0;   // quiet heater 6: absent in the fallback build
+  assign p_on[6] = 1'b0;   // quiet heater 6: absent in this build
 `else
   assign p_on[6] = (user_project.u_core.g_qh.u_qheat.g_u[6].u_qh.pk_hp.TE & ~user_project.u_core.g_qh.u_qheat.g_u[6].u_qh.pk_hn.TE_B);
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_on[7] = 1'b0;   // quiet heater 7: absent in the fallback build
+  assign p_on[7] = 1'b0;   // quiet heater 7: absent in this build
 `else
   assign p_on[7] = (user_project.u_core.g_qh.u_qheat.g_u[7].u_qh.pk_hp.TE & ~user_project.u_core.g_qh.u_qheat.g_u[7].u_qh.pk_hn.TE_B);
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_on[8] = 1'b0;   // quiet heater 8: absent in the fallback build
+  assign p_on[8] = 1'b0;   // quiet heater 8: absent in this build
 `else
   assign p_on[8] = (user_project.u_core.g_qh.u_qheat.g_u[8].u_qh.pk_hp.TE & ~user_project.u_core.g_qh.u_qheat.g_u[8].u_qh.pk_hn.TE_B);
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_on[9] = 1'b0;   // quiet heater 9: absent in the fallback build
+  assign p_on[9] = 1'b0;   // quiet heater 9: absent in this build
 `else
   assign p_on[9] = (user_project.u_core.g_qh.u_qheat.g_u[9].u_qh.pk_hp.TE & ~user_project.u_core.g_qh.u_qheat.g_u[9].u_qh.pk_hn.TE_B);
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_on[10] = 1'b0;   // quiet heater 10: absent in the fallback build
+  assign p_on[10] = 1'b0;   // quiet heater 10: absent in this build
 `else
   assign p_on[10] = (user_project.u_core.g_qh.u_qheat.g_u[10].u_qh.pk_hp.TE & ~user_project.u_core.g_qh.u_qheat.g_u[10].u_qh.pk_hn.TE_B);
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_on[11] = 1'b0;   // quiet heater 11: absent in the fallback build
+  assign p_on[11] = 1'b0;   // quiet heater 11: absent in this build
 `else
   assign p_on[11] = (user_project.u_core.g_qh.u_qheat.g_u[11].u_qh.pk_hp.TE & ~user_project.u_core.g_qh.u_qheat.g_u[11].u_qh.pk_hn.TE_B);
 `endif
@@ -347,18 +395,34 @@ module tb ();
   assign p_on[17] = user_project.u_core.g_nh.u_nheat.g_u[5].u_nh.pk_ne.A;
   assign p_on[18] = user_project.u_core.g_nh.u_nheat.g_u[6].u_nh.pk_ne.A;
   assign p_on[19] = user_project.u_core.g_nh.u_nheat.g_u[7].u_nh.pk_ne.A;
+`ifndef SP_CHAOS_ODD
+  assign p_on[20] = 1'b0;   // fighting drivers: absent in this build
+`else
 `ifdef SP_NO_MULTIDRIVE
-  assign p_on[20] = 1'b0;   // fighting drivers: absent in the fallback build
+  assign p_on[20] = 1'b0;   // fighting drivers: absent in this build
 `else
   assign p_on[20] = (user_project.u_core.g_odd.u_odd.g_fight.pk_fa.TE & user_project.u_core.g_odd.u_odd.g_fight.pk_fb.TE);
 `endif
+`endif
+`ifndef SP_CHAOS_ODD
+  assign p_on[21] = 1'b0;   // ring-pair coupling: absent in this build
+`else
 `ifdef SP_NO_MULTIDRIVE
-  assign p_on[21] = 1'b0;   // ring-pair coupling: absent in the fallback build
+  assign p_on[21] = 1'b0;   // ring-pair coupling: absent in this build
 `else
   assign p_on[21] = (user_project.u_core.g_odd.u_odd.g_cpl.pk_kxy.TE & user_project.u_core.g_odd.u_odd.g_cpl.pk_kyx.TE);
 `endif
+`endif
+`ifndef SP_CHAOS_ODD
+  assign p_on[22] = 1'b0;   // threshold-biased inverter: absent in this build
+`else
   assign p_on[22] = user_project.u_core.g_odd.u_odd.pk_tb.A;
+`endif
+`ifndef SP_CHAOS_ODD
+  assign p_on[23] = 1'b0;   // chaotic network: absent in this build
+`else
   assign p_on[23] = user_project.u_core.g_ch.u_chaos.pk_en;
+`endif
   assign p_on[24] = ~user_project.u_core.u_rings.g_r[0].g_on.u_ring.g_conv.pk_hd.S;
   assign p_on[25] = ~user_project.u_core.u_rings.g_r[1].g_on.u_ring.g_conv.pk_hd.S;
   assign p_on[26] = ~user_project.u_core.u_rings.g_r[2].g_on.u_ring.g_conv.pk_hd.S;
@@ -380,66 +444,74 @@ module tb ();
   assign p_on[42] = ~user_project.u_core.g_age.u_age.g_r[2].u_ring.g_conv.pk_hd.S;
   assign p_on[43] = ~user_project.u_core.g_age.u_age.g_r[3].u_ring.g_conv.pk_hd.S;
   assign p_on[44] = ~user_project.u_core.g_lw.u_lwire.u_v.g_conv.pk_hd.S;
+`ifndef SP_CHAOS_ODD
+  assign p_on[45] = 1'b0;   // coupled ring X: absent in this build
+`else
   assign p_on[45] = ~user_project.u_core.g_odd.u_odd.pk_hx.S;
+`endif
+`ifndef SP_CHAOS_ODD
+  assign p_on[46] = 1'b0;   // coupled ring Y: absent in this build
+`else
   assign p_on[46] = ~user_project.u_core.g_odd.u_odd.pk_hy.S;
+`endif
   assign p_on[47] = ~user_project.u_core.g_garo.u_garo.pk_hd.S;
 `ifdef SP_NO_MULTIDRIVE
-  assign p_en[0] = 1'b0;   // quiet heater 0: absent in the fallback build
+  assign p_en[0] = 1'b0;   // quiet heater 0: absent in this build
 `else
   assign p_en[0] = (user_project.u_core.g_qh.u_qheat.g_u[0].u_qh.pk_hp.TE & ~user_project.u_core.g_qh.u_qheat.g_u[0].u_qh.pk_hn.TE_B);
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_en[1] = 1'b0;   // quiet heater 1: absent in the fallback build
+  assign p_en[1] = 1'b0;   // quiet heater 1: absent in this build
 `else
   assign p_en[1] = (user_project.u_core.g_qh.u_qheat.g_u[1].u_qh.pk_hp.TE & ~user_project.u_core.g_qh.u_qheat.g_u[1].u_qh.pk_hn.TE_B);
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_en[2] = 1'b0;   // quiet heater 2: absent in the fallback build
+  assign p_en[2] = 1'b0;   // quiet heater 2: absent in this build
 `else
   assign p_en[2] = (user_project.u_core.g_qh.u_qheat.g_u[2].u_qh.pk_hp.TE & ~user_project.u_core.g_qh.u_qheat.g_u[2].u_qh.pk_hn.TE_B);
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_en[3] = 1'b0;   // quiet heater 3: absent in the fallback build
+  assign p_en[3] = 1'b0;   // quiet heater 3: absent in this build
 `else
   assign p_en[3] = (user_project.u_core.g_qh.u_qheat.g_u[3].u_qh.pk_hp.TE & ~user_project.u_core.g_qh.u_qheat.g_u[3].u_qh.pk_hn.TE_B);
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_en[4] = 1'b0;   // quiet heater 4: absent in the fallback build
+  assign p_en[4] = 1'b0;   // quiet heater 4: absent in this build
 `else
   assign p_en[4] = (user_project.u_core.g_qh.u_qheat.g_u[4].u_qh.pk_hp.TE & ~user_project.u_core.g_qh.u_qheat.g_u[4].u_qh.pk_hn.TE_B);
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_en[5] = 1'b0;   // quiet heater 5: absent in the fallback build
+  assign p_en[5] = 1'b0;   // quiet heater 5: absent in this build
 `else
   assign p_en[5] = (user_project.u_core.g_qh.u_qheat.g_u[5].u_qh.pk_hp.TE & ~user_project.u_core.g_qh.u_qheat.g_u[5].u_qh.pk_hn.TE_B);
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_en[6] = 1'b0;   // quiet heater 6: absent in the fallback build
+  assign p_en[6] = 1'b0;   // quiet heater 6: absent in this build
 `else
   assign p_en[6] = (user_project.u_core.g_qh.u_qheat.g_u[6].u_qh.pk_hp.TE & ~user_project.u_core.g_qh.u_qheat.g_u[6].u_qh.pk_hn.TE_B);
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_en[7] = 1'b0;   // quiet heater 7: absent in the fallback build
+  assign p_en[7] = 1'b0;   // quiet heater 7: absent in this build
 `else
   assign p_en[7] = (user_project.u_core.g_qh.u_qheat.g_u[7].u_qh.pk_hp.TE & ~user_project.u_core.g_qh.u_qheat.g_u[7].u_qh.pk_hn.TE_B);
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_en[8] = 1'b0;   // quiet heater 8: absent in the fallback build
+  assign p_en[8] = 1'b0;   // quiet heater 8: absent in this build
 `else
   assign p_en[8] = (user_project.u_core.g_qh.u_qheat.g_u[8].u_qh.pk_hp.TE & ~user_project.u_core.g_qh.u_qheat.g_u[8].u_qh.pk_hn.TE_B);
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_en[9] = 1'b0;   // quiet heater 9: absent in the fallback build
+  assign p_en[9] = 1'b0;   // quiet heater 9: absent in this build
 `else
   assign p_en[9] = (user_project.u_core.g_qh.u_qheat.g_u[9].u_qh.pk_hp.TE & ~user_project.u_core.g_qh.u_qheat.g_u[9].u_qh.pk_hn.TE_B);
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_en[10] = 1'b0;   // quiet heater 10: absent in the fallback build
+  assign p_en[10] = 1'b0;   // quiet heater 10: absent in this build
 `else
   assign p_en[10] = (user_project.u_core.g_qh.u_qheat.g_u[10].u_qh.pk_hp.TE & ~user_project.u_core.g_qh.u_qheat.g_u[10].u_qh.pk_hn.TE_B);
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_en[11] = 1'b0;   // quiet heater 11: absent in the fallback build
+  assign p_en[11] = 1'b0;   // quiet heater 11: absent in this build
 `else
   assign p_en[11] = (user_project.u_core.g_qh.u_qheat.g_u[11].u_qh.pk_hp.TE & ~user_project.u_core.g_qh.u_qheat.g_u[11].u_qh.pk_hn.TE_B);
 `endif
@@ -451,18 +523,34 @@ module tb ();
   assign p_en[17] = user_project.u_core.g_nh.u_nheat.g_u[5].u_nh.pk_ne.A;
   assign p_en[18] = user_project.u_core.g_nh.u_nheat.g_u[6].u_nh.pk_ne.A;
   assign p_en[19] = user_project.u_core.g_nh.u_nheat.g_u[7].u_nh.pk_ne.A;
+`ifndef SP_CHAOS_ODD
+  assign p_en[20] = 1'b0;   // fighting drivers: absent in this build
+`else
 `ifdef SP_NO_MULTIDRIVE
-  assign p_en[20] = 1'b0;   // fighting drivers: absent in the fallback build
+  assign p_en[20] = 1'b0;   // fighting drivers: absent in this build
 `else
   assign p_en[20] = (user_project.u_core.g_odd.u_odd.g_fight.pk_fa.TE & user_project.u_core.g_odd.u_odd.g_fight.pk_fb.TE);
 `endif
+`endif
+`ifndef SP_CHAOS_ODD
+  assign p_en[21] = 1'b0;   // ring-pair coupling: absent in this build
+`else
 `ifdef SP_NO_MULTIDRIVE
-  assign p_en[21] = 1'b0;   // ring-pair coupling: absent in the fallback build
+  assign p_en[21] = 1'b0;   // ring-pair coupling: absent in this build
 `else
   assign p_en[21] = (user_project.u_core.g_odd.u_odd.g_cpl.pk_kxy.TE & user_project.u_core.g_odd.u_odd.g_cpl.pk_kyx.TE);
 `endif
+`endif
+`ifndef SP_CHAOS_ODD
+  assign p_en[22] = 1'b0;   // threshold-biased inverter: absent in this build
+`else
   assign p_en[22] = user_project.u_core.g_odd.u_odd.pk_tb.A;
+`endif
+`ifndef SP_CHAOS_ODD
+  assign p_en[23] = 1'b0;   // chaotic network: absent in this build
+`else
   assign p_en[23] = user_project.u_core.g_ch.u_chaos.pk_en;
+`endif
   assign p_en[24] = user_project.u_core.u_rings.g_r[0].g_on.u_ring.g_conv.u_sn.B;
   assign p_en[25] = user_project.u_core.u_rings.g_r[1].g_on.u_ring.g_conv.u_sn.B;
   assign p_en[26] = user_project.u_core.u_rings.g_r[2].g_on.u_ring.g_conv.u_sn.B;
@@ -484,69 +572,77 @@ module tb ();
   assign p_en[42] = user_project.u_core.g_age.u_age.g_r[2].u_ring.g_conv.u_sn.B;
   assign p_en[43] = user_project.u_core.g_age.u_age.g_r[3].u_ring.g_conv.u_sn.B;
   assign p_en[44] = user_project.u_core.g_lw.u_lwire.u_v.g_conv.u_sn.B;
+`ifndef SP_CHAOS_ODD
+  assign p_en[45] = 1'b0;   // coupled ring X: absent in this build
+`else
   assign p_en[45] = user_project.u_core.g_odd.u_odd.u_snx.B;
+`endif
+`ifndef SP_CHAOS_ODD
+  assign p_en[46] = 1'b0;   // coupled ring Y: absent in this build
+`else
   assign p_en[46] = user_project.u_core.g_odd.u_odd.u_sny.B;
+`endif
   assign p_en[47] = user_project.u_core.g_garo.u_garo.u_sn.B;
   assign p_bsrc = user_project.u_core.u_rings.g_r[0].g_on.u_ring.g_conv.pk_hd.A1;
   assign p_aggr = user_project.u_core.g_lw.u_lwire.pk_al0.A;
 `else
 `ifdef SP_NO_MULTIDRIVE
-  assign p_on[0] = 1'b0;   // quiet heater 0: absent in the fallback build
+  assign p_on[0] = 1'b0;   // quiet heater 0: absent in this build
 `else
   assign p_on[0] = user_project.u_core.g_qh.u_qheat.g_u[0].u_qh.en;
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_on[1] = 1'b0;   // quiet heater 1: absent in the fallback build
+  assign p_on[1] = 1'b0;   // quiet heater 1: absent in this build
 `else
   assign p_on[1] = user_project.u_core.g_qh.u_qheat.g_u[1].u_qh.en;
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_on[2] = 1'b0;   // quiet heater 2: absent in the fallback build
+  assign p_on[2] = 1'b0;   // quiet heater 2: absent in this build
 `else
   assign p_on[2] = user_project.u_core.g_qh.u_qheat.g_u[2].u_qh.en;
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_on[3] = 1'b0;   // quiet heater 3: absent in the fallback build
+  assign p_on[3] = 1'b0;   // quiet heater 3: absent in this build
 `else
   assign p_on[3] = user_project.u_core.g_qh.u_qheat.g_u[3].u_qh.en;
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_on[4] = 1'b0;   // quiet heater 4: absent in the fallback build
+  assign p_on[4] = 1'b0;   // quiet heater 4: absent in this build
 `else
   assign p_on[4] = user_project.u_core.g_qh.u_qheat.g_u[4].u_qh.en;
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_on[5] = 1'b0;   // quiet heater 5: absent in the fallback build
+  assign p_on[5] = 1'b0;   // quiet heater 5: absent in this build
 `else
   assign p_on[5] = user_project.u_core.g_qh.u_qheat.g_u[5].u_qh.en;
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_on[6] = 1'b0;   // quiet heater 6: absent in the fallback build
+  assign p_on[6] = 1'b0;   // quiet heater 6: absent in this build
 `else
   assign p_on[6] = user_project.u_core.g_qh.u_qheat.g_u[6].u_qh.en;
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_on[7] = 1'b0;   // quiet heater 7: absent in the fallback build
+  assign p_on[7] = 1'b0;   // quiet heater 7: absent in this build
 `else
   assign p_on[7] = user_project.u_core.g_qh.u_qheat.g_u[7].u_qh.en;
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_on[8] = 1'b0;   // quiet heater 8: absent in the fallback build
+  assign p_on[8] = 1'b0;   // quiet heater 8: absent in this build
 `else
   assign p_on[8] = user_project.u_core.g_qh.u_qheat.g_u[8].u_qh.en;
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_on[9] = 1'b0;   // quiet heater 9: absent in the fallback build
+  assign p_on[9] = 1'b0;   // quiet heater 9: absent in this build
 `else
   assign p_on[9] = user_project.u_core.g_qh.u_qheat.g_u[9].u_qh.en;
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_on[10] = 1'b0;   // quiet heater 10: absent in the fallback build
+  assign p_on[10] = 1'b0;   // quiet heater 10: absent in this build
 `else
   assign p_on[10] = user_project.u_core.g_qh.u_qheat.g_u[10].u_qh.en;
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_on[11] = 1'b0;   // quiet heater 11: absent in the fallback build
+  assign p_on[11] = 1'b0;   // quiet heater 11: absent in this build
 `else
   assign p_on[11] = user_project.u_core.g_qh.u_qheat.g_u[11].u_qh.en;
 `endif
@@ -558,18 +654,34 @@ module tb ();
   assign p_on[17] = user_project.u_core.g_nh.u_nheat.g_u[5].u_nh.en;
   assign p_on[18] = user_project.u_core.g_nh.u_nheat.g_u[6].u_nh.en;
   assign p_on[19] = user_project.u_core.g_nh.u_nheat.g_u[7].u_nh.en;
+`ifndef SP_CHAOS_ODD
+  assign p_on[20] = 1'b0;   // fighting drivers: absent in this build
+`else
 `ifdef SP_NO_MULTIDRIVE
-  assign p_on[20] = 1'b0;   // fighting drivers: absent in the fallback build
+  assign p_on[20] = 1'b0;   // fighting drivers: absent in this build
 `else
   assign p_on[20] = user_project.u_core.g_odd.u_odd.fen;
 `endif
+`endif
+`ifndef SP_CHAOS_ODD
+  assign p_on[21] = 1'b0;   // ring-pair coupling: absent in this build
+`else
 `ifdef SP_NO_MULTIDRIVE
-  assign p_on[21] = 1'b0;   // ring-pair coupling: absent in the fallback build
+  assign p_on[21] = 1'b0;   // ring-pair coupling: absent in this build
 `else
   assign p_on[21] = user_project.u_core.g_odd.u_odd.ce;
 `endif
+`endif
+`ifndef SP_CHAOS_ODD
+  assign p_on[22] = 1'b0;   // threshold-biased inverter: absent in this build
+`else
   assign p_on[22] = user_project.u_core.g_odd.u_odd.ten;
+`endif
+`ifndef SP_CHAOS_ODD
+  assign p_on[23] = 1'b0;   // chaotic network: absent in this build
+`else
   assign p_on[23] = user_project.u_core.g_ch.u_chaos.en;
+`endif
   assign p_on[24] = user_project.u_core.u_rings.g_r[0].g_on.u_ring.run;
   assign p_on[25] = user_project.u_core.u_rings.g_r[1].g_on.u_ring.run;
   assign p_on[26] = user_project.u_core.u_rings.g_r[2].g_on.u_ring.run;
@@ -591,66 +703,74 @@ module tb ();
   assign p_on[42] = user_project.u_core.g_age.u_age.g_r[2].u_ring.run;
   assign p_on[43] = user_project.u_core.g_age.u_age.g_r[3].u_ring.run;
   assign p_on[44] = user_project.u_core.g_lw.u_lwire.u_v.run;
+`ifndef SP_CHAOS_ODD
+  assign p_on[45] = 1'b0;   // coupled ring X: absent in this build
+`else
   assign p_on[45] = user_project.u_core.g_odd.u_odd.u_x.run;
+`endif
+`ifndef SP_CHAOS_ODD
+  assign p_on[46] = 1'b0;   // coupled ring Y: absent in this build
+`else
   assign p_on[46] = user_project.u_core.g_odd.u_odd.u_y.run;
+`endif
   assign p_on[47] = user_project.u_core.g_garo.u_garo.run;
 `ifdef SP_NO_MULTIDRIVE
-  assign p_en[0] = 1'b0;   // quiet heater 0: absent in the fallback build
+  assign p_en[0] = 1'b0;   // quiet heater 0: absent in this build
 `else
   assign p_en[0] = user_project.u_core.g_qh.u_qheat.g_u[0].u_qh.en;
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_en[1] = 1'b0;   // quiet heater 1: absent in the fallback build
+  assign p_en[1] = 1'b0;   // quiet heater 1: absent in this build
 `else
   assign p_en[1] = user_project.u_core.g_qh.u_qheat.g_u[1].u_qh.en;
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_en[2] = 1'b0;   // quiet heater 2: absent in the fallback build
+  assign p_en[2] = 1'b0;   // quiet heater 2: absent in this build
 `else
   assign p_en[2] = user_project.u_core.g_qh.u_qheat.g_u[2].u_qh.en;
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_en[3] = 1'b0;   // quiet heater 3: absent in the fallback build
+  assign p_en[3] = 1'b0;   // quiet heater 3: absent in this build
 `else
   assign p_en[3] = user_project.u_core.g_qh.u_qheat.g_u[3].u_qh.en;
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_en[4] = 1'b0;   // quiet heater 4: absent in the fallback build
+  assign p_en[4] = 1'b0;   // quiet heater 4: absent in this build
 `else
   assign p_en[4] = user_project.u_core.g_qh.u_qheat.g_u[4].u_qh.en;
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_en[5] = 1'b0;   // quiet heater 5: absent in the fallback build
+  assign p_en[5] = 1'b0;   // quiet heater 5: absent in this build
 `else
   assign p_en[5] = user_project.u_core.g_qh.u_qheat.g_u[5].u_qh.en;
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_en[6] = 1'b0;   // quiet heater 6: absent in the fallback build
+  assign p_en[6] = 1'b0;   // quiet heater 6: absent in this build
 `else
   assign p_en[6] = user_project.u_core.g_qh.u_qheat.g_u[6].u_qh.en;
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_en[7] = 1'b0;   // quiet heater 7: absent in the fallback build
+  assign p_en[7] = 1'b0;   // quiet heater 7: absent in this build
 `else
   assign p_en[7] = user_project.u_core.g_qh.u_qheat.g_u[7].u_qh.en;
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_en[8] = 1'b0;   // quiet heater 8: absent in the fallback build
+  assign p_en[8] = 1'b0;   // quiet heater 8: absent in this build
 `else
   assign p_en[8] = user_project.u_core.g_qh.u_qheat.g_u[8].u_qh.en;
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_en[9] = 1'b0;   // quiet heater 9: absent in the fallback build
+  assign p_en[9] = 1'b0;   // quiet heater 9: absent in this build
 `else
   assign p_en[9] = user_project.u_core.g_qh.u_qheat.g_u[9].u_qh.en;
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_en[10] = 1'b0;   // quiet heater 10: absent in the fallback build
+  assign p_en[10] = 1'b0;   // quiet heater 10: absent in this build
 `else
   assign p_en[10] = user_project.u_core.g_qh.u_qheat.g_u[10].u_qh.en;
 `endif
 `ifdef SP_NO_MULTIDRIVE
-  assign p_en[11] = 1'b0;   // quiet heater 11: absent in the fallback build
+  assign p_en[11] = 1'b0;   // quiet heater 11: absent in this build
 `else
   assign p_en[11] = user_project.u_core.g_qh.u_qheat.g_u[11].u_qh.en;
 `endif
@@ -662,18 +782,34 @@ module tb ();
   assign p_en[17] = user_project.u_core.g_nh.u_nheat.g_u[5].u_nh.en;
   assign p_en[18] = user_project.u_core.g_nh.u_nheat.g_u[6].u_nh.en;
   assign p_en[19] = user_project.u_core.g_nh.u_nheat.g_u[7].u_nh.en;
+`ifndef SP_CHAOS_ODD
+  assign p_en[20] = 1'b0;   // fighting drivers: absent in this build
+`else
 `ifdef SP_NO_MULTIDRIVE
-  assign p_en[20] = 1'b0;   // fighting drivers: absent in the fallback build
+  assign p_en[20] = 1'b0;   // fighting drivers: absent in this build
 `else
   assign p_en[20] = user_project.u_core.g_odd.u_odd.fen;
 `endif
+`endif
+`ifndef SP_CHAOS_ODD
+  assign p_en[21] = 1'b0;   // ring-pair coupling: absent in this build
+`else
 `ifdef SP_NO_MULTIDRIVE
-  assign p_en[21] = 1'b0;   // ring-pair coupling: absent in the fallback build
+  assign p_en[21] = 1'b0;   // ring-pair coupling: absent in this build
 `else
   assign p_en[21] = user_project.u_core.g_odd.u_odd.ce;
 `endif
+`endif
+`ifndef SP_CHAOS_ODD
+  assign p_en[22] = 1'b0;   // threshold-biased inverter: absent in this build
+`else
   assign p_en[22] = user_project.u_core.g_odd.u_odd.ten;
+`endif
+`ifndef SP_CHAOS_ODD
+  assign p_en[23] = 1'b0;   // chaotic network: absent in this build
+`else
   assign p_en[23] = user_project.u_core.g_ch.u_chaos.en;
+`endif
   assign p_en[24] = user_project.u_core.u_rings.g_r[0].g_on.u_ring.en;
   assign p_en[25] = user_project.u_core.u_rings.g_r[1].g_on.u_ring.en;
   assign p_en[26] = user_project.u_core.u_rings.g_r[2].g_on.u_ring.en;
@@ -695,8 +831,16 @@ module tb ();
   assign p_en[42] = user_project.u_core.g_age.u_age.g_r[2].u_ring.en;
   assign p_en[43] = user_project.u_core.g_age.u_age.g_r[3].u_ring.en;
   assign p_en[44] = user_project.u_core.g_lw.u_lwire.u_v.en;
+`ifndef SP_CHAOS_ODD
+  assign p_en[45] = 1'b0;   // coupled ring X: absent in this build
+`else
   assign p_en[45] = user_project.u_core.g_odd.u_odd.u_x.en;
+`endif
+`ifndef SP_CHAOS_ODD
+  assign p_en[46] = 1'b0;   // coupled ring Y: absent in this build
+`else
   assign p_en[46] = user_project.u_core.g_odd.u_odd.u_y.en;
+`endif
   assign p_en[47] = user_project.u_core.g_garo.u_garo.en;
   assign p_bsrc = user_project.u_core.bsrc & user_project.u_core.byp;
   assign p_aggr = user_project.u_core.aggr;
