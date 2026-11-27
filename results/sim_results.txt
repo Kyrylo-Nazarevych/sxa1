@@ -1,0 +1,8 @@
+sim_behav_p1.log: TB RESULT: PASS 158 checks (phase 1)
+sim_behav_p2.log: TB RESULT: PASS 178 checks (phase 2)
+sim_behav_p3.log: TB RESULT: FAIL 1 of 481 checks (phase 3)
+sim_behav_p4.log: TB RESULT: PASS 484 checks (phase 4)
+sim_cells_p1.log: TB RESULT: PASS 154 checks (phase 1)
+sim_cells_p2.log: TB RESULT: PASS 172 checks (phase 2)
+sim_cells_p3.log: TB RESULT: FAIL 1 of 472 checks (phase 3)
+sim_cells_p4.log: TB RESULT: PASS 475 checks (phase 4)

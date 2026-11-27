@@ -1,0 +1,283 @@
+# Sensor playbench tile: architecture and build plan
+
+Working name `tile-sense`. One Tiny Tapeout SKY130 1x1 tile (161 × 111.52 µm), standard cells only. **Version 3**, by the lead, 27 Nov 2026. **Section 15 at the end overrides sections 4, 7, 8 and 12 where they differ**: the first synthesis showed the read-out of section 4 to be three times larger than estimated, so it is slimmed there. Sections 6 and 13 hold the circuit-simulation results.
+
+Evidence labels: **(VERIFIED)** = checked today in the named source; **(ESTIMATED)** = reasoned, basis given; **(DON'T KNOW)** = open, with what settles it. Research background: `..\reports\Standard cell sensor playbench.md`.
+
+## 1. What the chip is for
+
+A bench of many small structures that react to their surroundings, with a read-out good enough to tell a real reaction from noise. The product is data: how each structure responds to temperature, supply, heat applied on the chip itself, neighbouring activity, time, and later to outside stimuli. Useful sensors are identified afterwards from that data.
+
+## 2. Design rules
+
+1. **Raw first.** The chip does only what cannot be done outside it: divide and count fast oscillators, capture events faster than the pins, hold charge on nodes. All averaging, filtering, statistics and calibration happen in the FPGA or on the PC, where they can be changed after the chip exists.
+2. **Every sensor has a twin, counted in the same window.** Two counters run from one gate signal. The ratio of the two counts does not depend on the gate length and cancels what both structures share.
+3. **Everything is switchable and off after reset.** Each structure has its own enable. A quiet mode stops the chip's clock during a measurement.
+4. **Every path has a known answer.** One counter counts the board clock; an identity register, read-back of all settings and a pattern through the scan paths check the read-out without any sensor.
+5. **No block can take the chip down.** Sensors sit behind enables and a multiplexer; the interface is ordinary synchronous logic with no experimental cells in it.
+6. **The chip can disturb itself.** Heaters and aggressor wires provide a stimulus of known timing, so a first check of every sensor needs no lab equipment.
+
+## 3. Platform facts
+
+| Fact | Value | Label |
+|---|---|---|
+| Pins | clk, rst_n, 8 inputs, 8 outputs, 8 bidirectional | (VERIFIED: tinytapeout.com/specs/gpio) |
+| Pad speed | 33 MHz out, 66 MHz in, 4 mA drive | (VERIFIED: same page) |
+| Pin round trip through the multiplexer | 20 ns worst, under 2 ns between pins | (VERIFIED: same page, one die measured by Tiny Tapeout) |
+| Board clock | 1 Hz to 66.5 MHz from the board's microcontroller; MicroPython SDK sets inputs, reads outputs | (VERIFIED: specs/clock, specs/pcb-etr) |
+| Supply | 1.8 V core; about 20 mA drawn gives 0.1 V drop in the power network | (VERIFIED: specs/analog) |
+| Top metal | metal 5 is not allowed; it is Tiny Tapeout's power grid | (VERIFIED: specs/analog) |
+| Board | chip on a removable breakout board; an FPGA breakout exists; a custom carrier is possible | (VERIFIED: specs/pcb-etr) |
+| Core supply adjustable or measurable on the board | | (DON'T KNOW: the breakout and demo board schematics on GitHub settle it) |
+| Other designs powered or clocked while ours is selected | | (DON'T KNOW: the multiplexer documentation settles it; this sets the noise floor) |
+
+Consequence of the metal 5 rule: the "plates on top metal" of the research report cannot be built. Plates can go on metal 4 at most and sit under the platform's metal 5 grid. Touch sensing through the package is dropped; beam and light plates stay as a low-priority metal-4 option.
+
+Cell data used below (all **(VERIFIED: SKY130 HD typical liberty)**): `inv_1` 3.75 µm², `einvp_1` 6.26, `dlxtp_1` 15.01, `dfxtp_1` 20.02, `nand4_1` / `nor4_1` 6.26, `dlygate4sd3_1` 10.01, `lpflow_bleeder_1` 7.51 µm². Rough drive current from the liberty slew tables: `inv_16` about 2.8 mA pulling down and 1.2 mA pulling up; `einvp_8` about 0.8 and 0.3 mA **(ESTIMATED: C·ΔV/Δt on the largest table load; circuit simulation will replace this)**.
+
+## 4. Read-out
+
+**Three counters, one gate.**
+
+- **Counter A and counter B:** 24-bit ripple counters, each clocked directly by one selected oscillator. Sensor on A, its twin on B.
+- **Counter C:** 24-bit, counts the board clock. It is the known-answer channel and it measures the gate length, so absolute frequency = count A ÷ count C × clock frequency. No separate timer is needed.
+- **Gate:** all three count while GATE is high. GATE comes from a pin (the FPGA defines the window with its own timebase) or, without an FPGA, ends itself when a chosen bit of counter C sets.
+- **Quiet mode:** with GATE from the pin, the board clock may be stopped during the window. A and B keep counting; nothing else on the tile toggles.
+- **Reading:** counters are read only after the gate closes and the ripple has settled, so there is no sampling of moving counters.
+
+**Raw outputs for the FPGA.** A chosen bit of counter A and of counter B (÷16 to ÷4096) goes straight to a pin each. The FPGA can then do its own counting, time-stamping or lock-in detection on the divided oscillator and ignore the on-chip counters entirely.
+
+**Events.**
+
+- Leaky nodes and latch arrays are read through a scan multiplexer, one bit per address.
+- A selected node's flip captures counter C, giving time-to-flip in clock cycles on the chip. The same node's raw level also goes to a pin, so the FPGA can time it itself.
+- The delay-line sampler's code is put on the eight output pins every clock (stream mode), so the FPGA sees every sample. On the chip there is only a sticky "glitch seen" flag.
+
+**Pins (proposal).**
+
+| Pin | Direction | Use |
+|---|---|---|
+| `ui_in[7:0]` | in | Address or data byte |
+| `uio[0]` | in | Write strobe |
+| `uio[1]` | in | 1 = byte is an address, 0 = data |
+| `uio[2]` | in | Advance read pointer |
+| `uio[3]` | in | GATE |
+| `uio[4]` | out | Divided oscillator of channel A |
+| `uio[5]` | out | Divided oscillator of channel B |
+| `uio[6]` | out | Raw level of the selected node or latch |
+| `uio[7]` | out | Gate-closed / data-ready |
+| `uo_out[7:0]` | out | Read data, or delay-line code in stream mode |
+
+The board's microcontroller can drive all of this by itself, slowly. An FPGA is needed only for fast streaming and precise gating.
+
+## 5. Filtering and isolation: what goes where
+
+| Function | Where | Why |
+|---|---|---|
+| Dividing and counting oscillators at hundreds of MHz | Chip | Pins stop at 33 MHz |
+| Catching nanosecond supply dips | Chip (delay line), streamed raw | Faster than any pin |
+| Synchronising asynchronous signals | Chip | Must be next to the source |
+| Averaging, digital filters, thresholds | FPGA / PC | Changeable later; costs no tile area |
+| Lock-in detection of a chopped stimulus | FPGA / PC, with the chop pattern driven from there | Needs long, flexible integration |
+| Statistics of latch outcomes and flip times | FPGA / PC from raw bits; chip offers a 16-bit tally as a convenience | Same |
+| Calibration and models | PC | Same |
+
+Isolation that is possible on the chip: separate enables, the stoppable clock, a quiet corner (thermometers, leaky nodes, latches) placed away from a noisy corner (heaters, aggressors, the interface), and decoupling cells beside the quiet corner. Isolation that is **not** possible: a separate supply. The tile shares the 1.8 V rail with the rest of the chip, so supply noise is measured (delay line, supply-sensitive ring) and corrected, not blocked.
+
+Isolation on the FPGA side: it supplies the clean timebase and the gate, sequences every stimulus, and can keep the chip's clock stopped while counting.
+
+## 6. Heaters
+
+Two kinds, because the difference between them is itself a measurement.
+
+- **Quiet heater:** a pair of tri-state drivers on one node, `einvp_8` pulling one way and `einvn_8` the other, both enabled together. It draws a steady current with nothing switching, so it heats without injecting switching noise. Nothing reads the fought node, and both drivers are off when the unit is disabled. (The first idea, a gate with its output fed back to its input, draws only 0.07 mA and varies 500-fold across conditions; it is dropped.)
+- **Noisy heater:** a 3-stage ring of `inv_4` with an enable gate, running at several GHz and never brought to a pin. It heats and disturbs the supply at the same time.
+
+A sensor that reacts the same to both is reacting to heat. One that reacts only to the noisy heater is reacting to the supply.
+
+**Sizing.**
+
+- **Quiet unit:** one `einvp_8` + `einvn_8` pair, 45 µm². It draws 0.51 mA and 0.93 mW at the typical corner, 25 °C, 1.8 V, and between 0.19 and 0.98 mA across corners, temperature and supply **(VERIFIED: circuit simulation)**.
+- **Noisy unit:** one 3-stage `inv_4` ring, 24 µm², 0.42 mA **(VERIFIED: circuit simulation)**.
+- **Count and placement:** 12 quiet units in three groups of four (beside the thermometer pairs, mid-tile, and the far corner about 120 µm away) and 8 noisy units in two groups. About 730 µm² of cells.
+- **Maximum together:** about 9.5 mA and 17 mW typical, up to about 18 mA at the fast, hot, high-supply extreme. Typical maximum drops the rail by about 50 mV (platform figure: 0.1 V per 20 mA).
+- **Expected temperature rise from one group of four quiet units (3.7 mW)** **(ESTIMATED: heat spreading from a small source into silicon, ΔT ≈ P / (2π·k·r), k = 150 W/m·K; package about 30 K/W)**: about 0.4 K at 10 µm, 0.08 K at 50 µm, 0.1 K over the whole die. All twelve together (11 mW): about 0.25 K at 50 µm from the nearest group, 0.35 K die-wide.
+- **Response times** **(ESTIMATED: thermal diffusivity of silicon, about 0.9 cm²/s)**: tens of microseconds within 50 µm, milliseconds for the die, seconds for the package.
+- **What the thermometers see:** the supply-immune thermometer ratio (section 7) moves 0.153 % per kelvin, so 0.1 K is a 1.5 × 10⁻⁴ change, fifteen times a 10⁻⁵ noise floor if that floor is reached. A leaky node's hold time changes by 7 to 10 % per kelvin, so it reacts far more strongly, but each node needs its own calibration.
+- **Supply side effect, which dominates on a single ring:** 1 mV of supply moves one ring as much as 1 to 7 K does **(VERIFIED: circuit simulation)**. A heater's 5 to 50 mV rail drop therefore swamps its thermal effect on any single ring. Temperature is always read from a ratio or a solved pair, and the two rings of a pair are placed interleaved on the same rail segment.
+
+**What heaters make possible:** a known on/off stimulus for every temperature-sensitive structure; a map of how heat spreads across the tile; thermal time constants; separating heat from supply noise; driving the leaky nodes and latch arrays warmer without touching the board. They do **not** give an absolute temperature; that still needs an outside reference.
+
+Heaters are off after reset and switch off when the write strobe has been idle for a set time (a simple watchdog), so a crashed host cannot leave them on.
+
+## 7. Structures, by how much to expect from them
+
+Areas are cell area **(ESTIMATED from the verified cell areas; the synthesis study replaces them)**.
+
+**Class A: expected to work; evidence from silicon elsewhere.**
+
+| Block | Content | Area (µm²) |
+|---|---|---|
+| Oscillator set | 16 rings, each with enable, sized for about 350 to 400 MHz at the typical corner (stage counts in section 13): inverter, tied NAND2, tied NOR2, tied NAND4, tied NOR4, two delay-cell types, tri-state, XOR, a long-wire ring, self-timed ring, two stacked "starved" rings (NAND4 and NOR4 with one input driven), two identical reference rings, one spare | 1,300 |
+| Thermometer and supply read-out (uses the rings above) | Supply-immune thermometer: inverter ring ÷ NAND4 ring. Temperature and supply solved together: NAND4 ring with NOR4 ring. The two rings of each pair are placed interleaved. | 0 |
+| Ageing pairs | Two pairs: one ring stressed (running, or frozen), its twin resting | 400 |
+| Delay-line sampler | Fixed pre-delay of 24 `dlygate4sd3` cells (tap at 18 or 24), then 32 inverter taps with capture flops; capture on the rising or falling clock edge; the clock frequency does the fine tuning; 8-bit window streamed; sticky glitch flag. About 3.7 mV of supply per tap. | 1,100 |
+| Heaters | 12 quiet units, 8 noisy units (section 6) | 750 |
+
+**Class B: physics is certain, behaviour on this process unmeasured.**
+
+| Block | Content | Area (µm²) |
+|---|---|---|
+| Leaky nodes | 64 nodes in 4 variants: plain; read by a high-threshold gate; read by a low-threshold gate; beside an aggressor wire. Scan read, flip time-stamp. After a write the writer's data input can be held (node should never flip) or set to the opposite value (node drifts to a flip); that choice is a control bit. | 1,200 |
+| Latch arrays | 48 cross-coupled cells readable after release and after power-up; 16 oscillating-release cells with 2 inverters per path. Read at least 2 clocks after release. | 1,150 |
+| Long-wire pair | Victim wire in a ring beside aggressors held 0, held 1 or toggling | 200 |
+
+Removed after simulation: the leakage comparator (no clean switching point except hot at the typical corner), the leakage-limited ring (about 1.7 Hz, erratic, does not start at several corners) and the bleeder variant of the leaky node (the cell cannot discharge a signal node).
+
+**Class C: speculative; first to go if area runs out.**
+
+| Block | Content | Area (µm²) |
+|---|---|---|
+| Chaotic networks | Two 8-gate autonomous networks | 250 |
+| Oddities | Fighting drivers into an inverter, threshold-biased inverter, weakly coupled ring pair | 200 |
+| Metal-4 plates and covered/uncovered twins | Only if hand-placed metal is accepted by the flow | 200 |
+
+**Read-out and interface** (section 4): about 3,800 µm².
+
+**Total: about 10,350 µm²**, against a comfortable limit of about 11,500 µm² of synthesised area for this tile (layout adds roughly 8 to 10 %).
+
+What is **not** on the chip, and why: a magnetometer (ordinary transistors do not respond measurably), anything for acceleration, sound, pressure or humidity (too small), arrays waiting for natural radiation (centuries per event), on-chip neural-network inference (does not earn its area).
+
+## 8. Self-check
+
+1. Identity and version register.
+2. Write and read back every configuration bit.
+3. Counter C against the known board clock; counters A and B fed from the board clock through the oscillator multiplexer (a test input on the multiplexer), which checks the whole counting path with an exact expected count.
+4. Two identical reference rings on A and B: their ratio over repeated gates is the noise floor of the read-out.
+5. Scan paths: force all leaky nodes and latches to 0, then 1, read back.
+6. Heater check: one unit on, the nearest ring must slow down and recover.
+7. For gate-level simulation every ring has a bypass so the netlist can be simulated with zero-delay cells.
+
+## 9. Using it
+
+- **Minimum setup:** demo board and a PC. A Python script over USB writes settings, opens a gate, reads three counts. Enough for all slow experiments.
+- **Full setup:** FPGA on the pins for precise gates, stopped-clock windows, chopped stimuli, and streaming of the delay-line code and divided oscillators.
+- **Log format:** one line per reading with time, all settings, raw counts A, B, C, and the outside reference readings. Raw counts are always kept; nothing is stored only as a derived value.
+- **Order of experiments:** (1) self-check; (2) overnight baseline for noise floor and drift; (3) heater steps and heat map; (4) temperature sweep with an outside thermometer; (5) supply experiments if the board allows; (6) leaky-node and latch statistics against temperature; (7) pressing and bending with on/off timing; (8) ageing over days; (9) magnet as a control expected to show nothing; (10) opened package: light and electron beam.
+
+## 10. Risks
+
+| Risk | Effect | What limits it |
+|---|---|---|
+| Shared-supply noise higher than hoped | Weak effects invisible; Class A still works | Twin ratios, stopped clock, measuring the floor first |
+| The flow buffers, removes or "repairs" odd cells | Structures silently changed | Hand-instantiated cells with keep attributes, as on BPX-1; a netlist check that counts every special cell after layout |
+| Loops and floating nodes rejected by the platform's checks | Block must be removed | BPX-1 passed with ring oscillators and 256 floating nodes **(VERIFIED: its submission)**; quiet heaters and fighting drivers are new and are tried first |
+| Heater current upsets the rail | Other blocks misbehave while heating | Units of 1 mA, a cap in the design, watchdog off |
+| Fast rings exceed what the first counter stage can follow at the slow corner | Miscounts | Ring lengths chosen from simulation to stay below the flop's limit with margin; divided raw output as cross-check |
+| Area estimates wrong | Blocks dropped | Phased build; Class C goes first |
+
+## 11. Open questions, in the order they block work
+
+1. Does the flow keep a net with two tri-state drivers enabled at once? The quiet heater now depends on it. (Layout trial of the skeleton.)
+2. Answered by circuit simulation (section 13), except: how long leaky nodes hold below room temperature, where two versions of the cell netlist differ by up to 25 times. (Silicon, or junction areas extracted from the layout.)
+3. Real area per block. (Synthesis.)
+4. Is the core supply reachable on the breakout board? (Schematics.)
+5. Are unselected designs static? (Multiplexer documentation.)
+6. Is hand-placed metal 4 acceptable in a digital tile? (Platform checks; only Class C depends on it.)
+
+## 12. Build plan
+
+Each phase ends in a design that passes its tests and lays out, so there is always something that could be submitted.
+
+| Phase | Content | Done when |
+|---|---|---|
+| 0. Studies (running) | Circuit simulation of the cells (section 11, item 2). Read-out skeleton in Verilog with per-block synthesis areas and a first layout that proves the odd cells survive. | Numbers replace the estimates in this document |
+| 1. Skeleton | Interface, three counters, self-check, 4 rings, 2 heater units, 8 leaky nodes | Tests pass; layout clean; netlist check finds every special cell; gate-level test passes |
+| 2. Class A complete | All rings, ageing pairs, delay-line sampler, all heaters | Same checks |
+| 3. Class B | Leaky array, latch arrays, comparator, long-wire pair | Same checks |
+| 4. Class C while area lasts | Chaos, oddities, plates | Same checks; utilisation still routes |
+| 5. Host kit | Python driver for the demo board, register map document, self-check script, logging format | Runs against the simulated chip |
+
+Verification in every phase: a behavioural model of each special cell for simulation; tests of the interface and counters with exact expected counts; a structural check of the final netlist (every hand-placed cell present, nothing inserted on protected nets); the platform's own checks.
+
+## 13. Circuit-simulation results used above
+
+Study agent's run on a rented machine: ngspice 36, SKY130 models, transistor-level cell netlists, three corners, −20 to 125 °C, 1.60 to 1.95 V. Raw tables: `spice\results\`. The lead read the ring, pair and heater tables there; they match the figures below. Everything in this section is **(VERIFIED by the study agent: simulation)** unless marked.
+
+**Rings (typical corner, 25 °C, 1.8 V, sized for about 250 MHz in the study).**
+
+| Ring | Stages for 250 MHz | Temperature, %/K | Supply, %/mV |
+|---|---|---|---|
+| `inv_1` | 44 | +0.015 | 0.110 |
+| `nand2_1` tied | 32 | −0.075 | 0.105 |
+| `nor2_1` tied | 22 | +0.062 | 0.131 |
+| `nand4_1` tied | 16 | −0.138 | 0.110 |
+| `nor4_1` tied | 8 | +0.095 | 0.147 |
+| `dlygate4sd3_1` | 5 | −0.034 | 0.134 |
+| `clkdlybuf4s50_1` | 5 | −0.020 | 0.132 |
+| `einvp_1` enabled | 24 | +0.022 | 0.127 |
+| `xor2_1` | 14 | +0.018 | 0.122 |
+| `inv_1` + 20 fF per stage | 10 | +0.038 | 0.116 |
+
+- Frequencies run from about 0.65 times (slow corner) to 1.45 times (fast corner) the typical value.
+- **Best supply-immune thermometer:** `inv_1` ÷ `nand4_1`, 0.153 %/K and 0.0002 %/mV, about 9 mK resolution at a count resolution of 10⁻⁵.
+- **Best pair for solving temperature and supply together:** `nand4_1` with `nor4_1`, about 6 mK and 5 µV at a count resolution of 10⁻⁵.
+- **Stage counts for this design:** about 0.65 times the table (for 350 to 400 MHz), which keeps the fastest corner below about 580 MHz **(ESTIMATED: scaled from the table)**.
+
+**Counter limit.** A `dfxtp_1` toggle stage divides correctly up to 2.7 GHz typical and 1.07 GHz at the worst corner, without layout parasitics; about 30 % lower on silicon **(ESTIMATED by the agent)**.
+
+**Leaky node (`einvp_1` writer, one gate load, data input set to the opposite value after the write).**
+
+| Corner | −20 °C | 25 °C | 85 °C | 125 °C |
+|---|---|---|---|---|
+| Typical | 3.6 to 6.6 s | 0.12 to 0.24 s | 1.2 to 3 ms | 0.06 to 0.4 ms |
+| Slow | about 10 s, or never | 1.6 to 1.9 s | 4 to 7 ms | 0.1 to 0.3 ms |
+| Fast | 0.14 to 0.17 s | 2 to 6 ms | 33 µs, or never | 4 µs, or never |
+
+- Hold time changes by a factor of 1.7 to 2.8 per 10 K.
+- "Never" means the node settles just above the reading gate's threshold. Readers with two different thresholds are in the design for that reason.
+- With the data input held at the written value, the node never flips.
+- Trust: a factor of 2 to 3 from 25 to 125 °C; below 25 °C **(DON'T KNOW)**. The models have no gate tunnelling, and junction leakage only with the agent's estimated junction areas.
+
+**Latches.** Plain cross-coupled `nand2_1`: resolution time constant 52 ps typical, from 21 ps to 1.7 ns across conditions. Oscillating-release cell with 2 inverters per path: 5 to 18 oscillations depending on mismatch, and the winning side changes with temperature for the same mismatch.
+
+**Delay line.** `inv_1` tap: 44.7 ps typical (32 to 68 ps across corners), −0.112 %/mV. 32 taps span only 1.4 ns, hence the pre-delay in section 7.
+
+**Heaters.** See section 6.
+
+## 14. Money
+
+Circuit simulation: about $0.20 **(ESTIMATED by the agent: price × time)**; machine destroyed **(VERIFIED by the lead: account listing)**.
+
+## 15. Version 3: slimmed read-out and block sizes (overrides sections 4, 7, 8, 12 where they differ)
+
+**Why.** The first synthesis of the version-1 design (interrupted study, `resultsreas.txt`) gave 21,832 µm² for everything, against a tile that holds about 11,500 **(VERIFIED: the lead read the synthesis table)**. The sensors were close to their estimates (about 8,500 µm²). The read-out was not: about 11,000 µm² against the 3,800 estimated. Largest items: interface and registers 7,576, counter C with self-ending gate 1,424, flip time-stamp 1,046, heater watchdog 967, scan multiplexer 1,037, counters A and B 966 each.
+
+**Read-out rules for version 3.**
+
+1. **Pins are controls.** There are 16 input-capable pins. Anything that can be a pin level is a pin, not a register: the read-byte select, the scan address, the gate, the write strobe for leaky nodes, the release for latches.
+2. **Configuration is one serial shift chain** of plain flops with no shadow stage, no address decode and no read multiplexer: data in on one pin, shifted on the board clock while a shift-enable pin is high, data out on one pin (which is also the read-back for the self-check). Structures may switch on and off at random while the chain shifts; that is accepted. Aim for 64 bits or fewer: two 5-bit oscillator selects, divider selects, heater enables, delay-line options, aggressor controls, stress enables, mode bits.
+3. **Counters A, B and C are 16-bit free-running ripple counters without reset.** The host reads each before and after the gate and takes the difference modulo 65,536; a short gate first gives the coarse value, so the long gate keeps full resolution. Each stage is a plain flop plus an inverter.
+4. **Removed from the chip:** the self-ending gate, the flip time-stamp, the heater watchdog, the 16-bit outcome tally, the delay-line minimum/maximum logic. The gate always comes from a pin. Flip times and statistics are measured by the host from the raw pin. Heaters are simply off after reset.
+5. **One shared scan multiplexer** for all leaky nodes and latches, addressed straight from pins.
+6. **A beat flop:** one flop that samples the channel-A oscillator with the channel-B oscillator, its output on the raw pin. For two rings of nearly equal frequency the beat is slow and measures their difference far more finely than counting. With the board clock on channel B it samples a ring with the clock, which gives a raw random-looking bit stream whose statistics follow the ring's frequency and jitter.
+7. Still required: board clock selectable as the source of counters A and B (exact known count); ring bypass for gate-level simulation; identity readable through the read byte select; unused outputs tied low; no undivided oscillator on a pin.
+
+**Block sizes for version 3 (targets; cell area after flattened synthesis).**
+
+| Group | Content | Target (µm²) |
+|---|---|---|
+| Read-out | 3 counters, configuration chain, oscillator multiplexers, scan multiplexer, read multiplexer, gate and synchronisers, beat flop, raw outputs | 4,500 |
+| Rings | 16 rings as in section 7 with the version-2 lengths | 1,300 |
+| Ageing pairs | 2 pairs | 320 |
+| Delay-line sampler | pre-delay of 18 `dlygate4sd3` (tap at 12 or 18), 24 inverter taps with capture flops, edge select, 8-bit window streamed, sticky glitch flag | 900 |
+| Heaters | 12 quiet units, 8 noisy units | 750 |
+| Leaky nodes | 48 nodes, 12 of each of the four variants | 900 |
+| Latch arrays | 32 static cells, 8 oscillating-release cells | 750 |
+| Long-wire pair | as before | 80 |
+| Chaotic networks and oddities | as before; first to go | 420 |
+| **Total** | | **9,920** |
+
+Limit: 11,500 µm² comfortable, 12,500 borderline, by flattened synthesis; the layout decides.
+
+**Build order (replaces section 12 phases 1 to 4).** Phase 1: read-out, 4 rings, 2 quiet and 2 noisy heater units, 8 leaky nodes, the beat flop. Phase 2: all Class A. Phase 3: Class B. Phase 4: Class C while it fits. Each phase is synthesised, tested and laid out before the next.

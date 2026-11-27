@@ -1,0 +1,73 @@
+
+13. Printing statistics.
+
+=== tt_um_sense_playbench ===
+
+        +----------Local Count, excluding submodules.
+        |        +-Local Area, excluding submodules.
+        |        | 
+     1217        - wires
+     2976        - wire bits
+      278        - public wires
+     2037        - public wire bits
+        8        - ports
+       43        - port bits
+     1352 1.05E+04 cells
+       26        -   $scopeinfo
+        1    8.758   sky130_fd_sc_hd__a211o_1
+        9   67.565   sky130_fd_sc_hd__a211oi_1
+        3   22.522   sky130_fd_sc_hd__a21boi_1
+       81  405.389   sky130_fd_sc_hd__a21oi_1
+       12  105.101   sky130_fd_sc_hd__a221oi_1
+       21  210.202   sky130_fd_sc_hd__a222oi_1
+        2   17.517   sky130_fd_sc_hd__a22o_1
+       32   240.23   sky130_fd_sc_hd__a22oi_1
+        2   17.517   sky130_fd_sc_hd__a31o_1
+        2   12.512   sky130_fd_sc_hd__a31oi_1
+        2   20.019   sky130_fd_sc_hd__a32o_1
+        1    8.758   sky130_fd_sc_hd__a32oi_1
+       37  231.472   sky130_fd_sc_hd__and2_1
+        1    7.507   sky130_fd_sc_hd__and2b_1
+       22  137.632   sky130_fd_sc_hd__and3_1
+        7   61.309   sky130_fd_sc_hd__and4_1
+       12   45.043   sky130_fd_sc_hd__buf_1
+        2    7.507   sky130_fd_sc_hd__conb_1
+       52  1366.31   sky130_fd_sc_hd__dfrtp_2
+      171 3.42E+03   sky130_fd_sc_hd__dfxtp_1
+        2    5.005   sky130_fd_sc_hd__diode_2
+        8   50.048   sky130_fd_sc_hd__einvp_1
+      163  611.837   sky130_fd_sc_hd__inv_1
+        8   50.048   sky130_fd_sc_hd__inv_4
+        8   80.077   sky130_fd_sc_hd__maj3_1
+        3   33.782   sky130_fd_sc_hd__mux2_1
+        5   50.048   sky130_fd_sc_hd__mux2i_1
+        8  180.173   sky130_fd_sc_hd__mux4_2
+       68  255.245   sky130_fd_sc_hd__nand2_1
+        4   45.043   sky130_fd_sc_hd__nand2_4
+       18  112.608   sky130_fd_sc_hd__nand2b_1
+       23   115.11   sky130_fd_sc_hd__nand3_1
+        4   30.029   sky130_fd_sc_hd__nand3b_1
+       16  100.096   sky130_fd_sc_hd__nand4_1
+      273 1.02E+03   sky130_fd_sc_hd__nor2_1
+        9   56.304   sky130_fd_sc_hd__nor2b_1
+       41  205.197   sky130_fd_sc_hd__nor3_1
+       10    62.56   sky130_fd_sc_hd__nor4_1
+        1    8.758   sky130_fd_sc_hd__o2111ai_1
+        1    7.507   sky130_fd_sc_hd__o211ai_1
+        5   37.536   sky130_fd_sc_hd__o21a_1
+      131  655.629   sky130_fd_sc_hd__o21ai_1
+        4   25.024   sky130_fd_sc_hd__o22ai_1
+        2   15.014   sky130_fd_sc_hd__o31ai_1
+        1    10.01   sky130_fd_sc_hd__o32a_1
+        1    8.758   sky130_fd_sc_hd__o32ai_1
+       15    93.84   sky130_fd_sc_hd__or2_1
+        1    6.256   sky130_fd_sc_hd__or3_1
+        3   22.522   sky130_fd_sc_hd__or4_1
+        9   78.826   sky130_fd_sc_hd__xnor2_1
+        9   78.826   sky130_fd_sc_hd__xor2_1
+
+   Area for cell type $scopeinfo is unknown!
+
+   Chip area for module '\tt_um_sense_playbench': 10532.601600
+     of which used for sequential elements: 4789.593600 (45.47%)
+

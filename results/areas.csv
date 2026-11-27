@@ -1,0 +1,22 @@
+block,phase1,phase2,phase3,phase4,section7_estimate
+"Interface and registers (incl. syncs, read mux, gate logic)",4553.1,7028.0,7213.2,7576.0,
+"Counter A (24-bit ripple)",965.9,965.9,965.9,965.9,
+"Counter B (24-bit ripple)",965.9,965.9,965.9,965.9,
+"Counter C (24-bit + self-ending gate)",1383.8,1441.4,1458.9,1423.9,
+"Oscillator multiplexer (2 x 32:1)",102.6,359.1,375.4,437.9,
+"Scan multiplexer",68.8,68.8,1093.5,1037.2,
+"Flip time-stamp",1046.0,1046.0,1046.0,1046.0,
+"Heater watchdog",1022.2,1022.2,1019.7,967.2,
+"Oscillator set (rings)",461.7,1372.6,1372.6,1372.6,1400
+"Ageing pairs (4 rings)",0.0,315.3,315.3,315.3,400
+"Delay-line sampler",0.0,1679.1,1679.1,1679.1,950
+"Quiet heaters",52.6,315.3,315.3,315.3,
+"Noisy heaters",197.7,790.8,790.8,790.8,
+"Leaky nodes (4 variants)",178.9,178.9,1191.1,1191.1,1200
+"Latch arrays (48 static + 16 oscillating)",0.0,0.0,1461.4,1461.4,1150
+"Leakage comparator",0.0,0.0,451.7,451.7,300
+"Long-wire pair",0.0,0.0,76.3,76.3,200
+"Chaotic networks (2)",0.0,0.0,0.0,255.2,250
+"Oddities",0.0,0.0,0.0,160.2,200
+TOTAL hierarchical,10999.3,17549.3,21792.2,22489.1,
+TOTAL flattened,10532.6,16903.7,20811.2,21832.2,
