@@ -15,12 +15,15 @@ On the chip:
 - **A delay-line sampler** that catches nanosecond supply dips, streamed to the pins.
 - **Heaters:** 12 quiet units (two tri-state drivers fighting on one node: steady current, no switching) and 8 noisy
   units (GHz ring oscillators), in groups near, mid-way and far from the thermometer rings.
-- **48 leaky nodes:** charge left floating on a gate, read out as time-to-flip.
+- **64 leaky nodes:** charge left floating on a gate, read out as time-to-flip.
 - **40 latches** released from a forced state, and oscillating-release latches.
-- **A long-wire coupling pair, a Galois ring oscillator and a beat flop**, with on-chip bit statistics (count of 1s
-  and of transitions).
-- **The read-out:** three 16-bit counters sharing one gate (sensor, twin, board clock), a 63-bit configuration chain,
-  divided oscillators and raw levels on pins so an FPGA can do its own timing and filtering.
+- **A long-wire coupling pair, a Galois ring oscillator and a beat flop** (its samples go to a pin; the host counts
+  1s and transitions).
+- **A GHz counter-limit probe:** four short rings of 3, 5, 7 and 9 stages, each divided by 16 by a ripple of toggle
+  flops, to find where a counter flop stops dividing correctly and how that moves with temperature and supply.
+- **The read-out:** two 16-bit counters sharing one gate (sensor and twin, or either against the board clock / 2), a
+  63-bit configuration chain, divided oscillators and raw levels on pins so an FPGA can do its own timing and
+  filtering.
 
 Everything is off after reset. The chip divides and counts what is too fast for the pins; all filtering, statistics
 and calibration happen on the host.
@@ -29,7 +32,7 @@ and calibration happen on the host.
 | --- | --- |
 | `docs/info.md` | Tiny Tapeout datasheet page: how it works, first contact with the demo board. |
 | `docs/REGISTERS.md` | Pin map and configuration-chain map. |
-| `ARCHITECTURE.md` | Design rules, the reasoning, circuit-simulation results, build history and the as-built figures (sections 15 to 17 are current). |
+| `ARCHITECTURE.md` | Design rules, the reasoning, circuit-simulation results, build history and the as-built figures (sections 15 to 18 are current; 18 is version 6). |
 | `src/` | Verilog (`sp_core.v` read-out, `sp_cells.v` hand-instantiated structures and their behavioural stand-ins), flow configuration (`config.json`; `config_fallback.json` builds without the quiet heaters). |
 | `test/` | cocotb test as the platform's CI runs it (RTL and gate level), plus a self-checking Verilog testbench. |
 | `spice/` | Circuit simulations of the cells (ngspice, SKY130 models): scripts and result tables. |

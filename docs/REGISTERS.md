@@ -1,14 +1,26 @@
-# SXA-1: pin and configuration-chain map (architecture version 3, submission build v5)
+# SXA-1: pin and configuration-chain map (architecture version 3, design version 6)
 
 Version 3 has no registers in the version-1 sense: pins are the direct controls, one serial chain holds the
 settings, and one read multiplexer, addressed straight from the input pins, puts any byte on `uo_out`.
-Source: `src/sp_core.v`, top `tt_um_kyrylo_nazarevych_sense`. Section numbers refer to `ARCHITECTURE.md` (sections 15 and
-15a). Changes of the submission build against the as-built version 3 are marked **v4** and **v5**.
+Source: `src/sp_core.v`, top `tt_um_kyrylo_nazarevych_sense`. Section numbers refer to `ARCHITECTURE.md` (sections 15,
+15a and 18). Changes against earlier builds are marked **v4**, **v5** and **v6**.
+
+**v6 (owner's decision, `ARCHITECTURE.md` section 18):**
+
+- **Counter C and the bit-statistics mode are removed.** The host or FPGA knows the gate length and counts 1s and
+  transitions from the RAW pin itself. Counters A and B, the board clock / 2 source, their gate synchronisers and
+  the beat flop stay. Status bit 1 is now the gate as **counter A's** synchroniser sees it (section 3).
+- **64 leaky nodes** (16 per variant, was 12), all written together from the one write pin as before.
+- **GHz counter-limit probe:** four short rings of 3, 5, 7 and 9 stages, each with a divide-by-16 ripple divider,
+  on counter sources 27-30; enables on chain bits 56-59 (section 7).
+- **New read map** (section 3): delay-line taps at 7-9, leaky nodes at 10-17; latches and everything else unchanged.
+  The version byte reads **0x64** (0x6C in the fallback build), so a host can tell the v6 map from v5 (0x34 / 0x3C).
 
 **v5 (lead's decision): the chaotic network and the oddities (fighting drivers, threshold-biased inverter, coupled
-ring pair X / Y) are not built in** (they come back only with the define `SP_CHAOS_ODD`). Their chain bits (54,
-56-62) have no effect, counter sources 23-25 count 0 and read address 23 reads 0. The Galois ring and the
-statistics mode stay. The only nets with two enabled drivers are the 12 quiet heaters.
+ring pair X / Y) are not built in** (they come back only with the define `SP_CHAOS_ODD`, which in v6 also leaves the
+counter-limit probe out, because the oddities' chain bits 56-62 include the probe enables). Counter sources 23-25
+count 0 and read address 23 reads 0. The Galois ring stays. The only nets with two enabled drivers are the 12
+quiet heaters.
 
 ## 1. Pins
 
@@ -18,7 +30,7 @@ statistics mode stay. The only nets with two enabled drivers are the 12 quiet he
 | `ui_in[7:5]` | in | RBIT | Bit of the read byte that goes to the RAW pin when RAW_SEL = 0 |
 | `uio[0]` | in | CFG_DIN | Chain data in |
 | `uio[1]` | in | CFG_SHIFT | Chain shift enable: the chain shifts on every rising board-clock edge while it is 1 |
-| `uio[2]` | in | GATE | All three counters count while it is 1 |
+| `uio[2]` | in | GATE | Counters A and B count while it is 1 |
 | `uio[3]` | in | LEAK_WE | Leaky-node write: all writers drive LEAK_VAL while it is 1; the nodes float when it falls |
 | `uio[4]` | in | LAT_ARM | Latch control (section 6 below) |
 | `uio[5]` | out | DIV_A | Counter A bit 4 + DIV_A (divide by 32 to 4096) |
@@ -30,6 +42,7 @@ statistics mode stay. The only nets with two enabled drivers are the 12 quiet he
 `uio_oe` = 0xE0 (uio[7:5] outputs, uio[4:0] inputs). Unused outputs: none left; `uio_out[4:0]` = 0.
 No undivided oscillator reaches a pin: counter A and B bytes read 0 while GATE = 1 (their low bits toggle at the
 oscillator rate), the divided outputs start at divide-by-32, and the beat flop is retimed to the board clock.
+**v6:** a probe source is already divided by 16 before the counter, so on the DIV pins it is divided by 512 or more.
 
 ## 2. Configuration chain
 
@@ -42,8 +55,8 @@ oscillator rate), the divided outputs start at divide-by-32, and the beat flop i
 - **Read-back:** before each shift edge `uo_out[0]` shows the bit that leaves the chain, so shifting a new word
   reads the old word out, `cfg[62]` first.
 - **While shifting** every structure sees the bits passing by and may switch on and off (accepted, section 15
-  rule 2); rings, noisy heaters, chaotic network and threshold inverter are stopped by the forced bypass, quiet
-  heaters, fighting drivers and the ring-pair coupling are not.
+  rule 2); rings (v6: the probe rings too), noisy heaters, chaotic network and threshold inverter are stopped by the
+  forced bypass, quiet heaters, fighting drivers and the ring-pair coupling are not.
 - **v4 correction: shifting is not harmless for leaky nodes and latches.** The leaky-node value and flip bits
   (44, 45) pass by while shifting: during a hold measurement with LEAK_FLIP = 1 the writers' data input follows them,
   so a shift disturbs the measurement (the writers are off, but their data input is what the off-state leakage pulls
@@ -54,19 +67,19 @@ oscillator rate), the divided outputs start at divide-by-32, and the beat flop i
   board-clock cycles (or shift 63 zeros) to clear the whole chain.
 - **v4: what the reset guarantees without a clock.** While `rst_n` = 0 every enable is forced off whatever the
   chain holds: heaters, fighting drivers, rings, ageing rings, long-wire victim, coupled rings and coupling,
-  threshold inverter, chaotic network, Galois ring (and the bypass is forced). The chain flops of everything that
-  draws steady or large current - bits 39-43 (heater groups), 54 (chaotic network), 55 (Galois ring) and 56-62
-  (oddities) - are reset-type flops cleared at once by `rst_n`, with or without a clock and however short the reset.
-  The other chain bits are cleared only by shifting (63 clocks of reset), so after a short reset they still hold old
-  values: shift a word in before relying on them.
-- **v4: counters and flops.** Counters A, B and C, their gate synchronisers, the beat flop and its retiming flops,
-  the statistics sample flops and the leaky-node write synchroniser are cleared asynchronously by `rst_n`.
+  threshold inverter, chaotic network, Galois ring, **v6:** the four probe rings (and the bypass is forced). The chain
+  flops of everything that draws steady or large current - bits 39-43 (heater groups), 54, 55 (Galois ring) and
+  56-62 (**v6:** probe enables 56-59) - are reset-type flops cleared at once by `rst_n`, with or without a clock and
+  however short the reset. The other chain bits are cleared only by shifting (63 clocks of reset), so after a short
+  reset they still hold old values: shift a word in before relying on them.
+- **v4: counters and flops.** Counters A and B, their gate synchronisers, the beat flop and its retiming flops,
+  the leaky-node write synchroniser and (**v6**) the 16 probe divider flops are cleared asynchronously by `rst_n`.
 
 | cfg bits | Field | Meaning |
 |---|---|---|
-| 0 | BYP | 1: ring bypass. Every ring's loop is opened and driven by the board clock / 2; noisy heaters, chaotic network and threshold inverter stopped. For gate-level simulation and the path self-check |
+| 0 | BYP | 1: ring bypass. Every ring's loop is opened and driven by the board clock / 2; noisy heaters, chaotic network and threshold inverter stopped. For gate-level simulation and the path self-check. **v6:** a probe ring passes the board clock / 2 in bypass only while its own enable is on (section 7) |
 | 5:1 | SEL_A | Counter A source (table 4) |
-| 10:6 | SEL_B | Counter B source (table 4); 31 = bit-statistics mode |
+| 10:6 | SEL_B | Counter B source (table 4) |
 | 13:11 | DIV_A | DIV_A pin = counter A bit 4 + DIV_A |
 | 16:14 | DIV_B | DIV_B pin = counter B bit 4 + DIV_B |
 | 18:17 | RAW_SEL | RAW pin source (table 1) |
@@ -83,37 +96,44 @@ oscillator rate), the divided outputs start at divide-by-32, and the beat flop i
 | 50 | DL_FALL | Capture on the falling clock edge |
 | 51 | LW_EN | Long-wire victim ring enable |
 | 53:52 | AG_MODE | Aggressor level for the long-wire pair and leaky variant 3: 0 low, 1 high, 2 clk/2, 3 inverted clk/2 |
-| 54 | CH_EN | Chaotic network enable (**v5:** not built in, no effect) |
+| 54 | - | No effect (chaotic network enable with `SP_CHAOS_ODD`) |
 | 55 | GARO_EN | Galois ring enable |
-| 62:56 | ODD | (**v5:** not built in, no effect.) Oddities: 56 fighting-driver enable, 57 driver A data, 58 driver B data, 59 threshold inverter enable, 60 coupled ring X, 61 ring Y, 62 coupling on. The coupling (an `einvp_1` from each ring into the other, as strong as the `inv_1` it drives against) is strong, not weak |
+| 59:56 | PRB_EN | **v6:** counter-limit probe k enable = bit 56 + k (k = 0, 1, 2, 3: rings of 3, 5, 7, 9 stages). Asynchronously reset, forced off while `rst_n` = 0 |
+| 62:60 | - | No effect (with `SP_CHAOS_ODD` bits 56-62 are the oddities of v4: 56 fighting-driver enable, 57 driver A data, 58 driver B data, 59 threshold inverter enable, 60 coupled ring X, 61 ring Y, 62 coupling on; that build has no probe) |
 
 The chain is the same 63 bits in every phase; bits of absent blocks have no effect.
 
-## 3. Read addresses (RADDR = `ui_in[4:0]`)
+## 3. Read addresses (RADDR = `ui_in[4:0]`), v6 map
 
 | Addr | Byte |
 |---|---|
 | 0 | Identity 0x53 |
-| 1 | Version 0x30 + phase (0x34 for the submitted design); **v4:** + 0x08 in the fallback build without two-driver nets (`SP_NO_MULTIDRIVE`; in v5 that removes only the 12 quiet heaters) |
-| 2 | Status: [0] chain output, [1] gate as seen by counter C (synchronised), [2] glitch flag, [3] beat flop (retimed by two flops, v4), [4] delay-line launch value of the last capture (cq) |
+| 1 | Version 0x60 + phase (**0x64** for the submitted design; v5: 0x30 + phase); + 0x08 in the fallback build without two-driver nets (`SP_NO_MULTIDRIVE`; it removes only the 12 quiet heaters): 0x6C |
+| 2 | Status: [0] chain output, [1] **v6:** the gate as counter A's synchroniser sees it (v5: counter C's), [2] glitch flag, [3] beat flop (retimed by two flops), [4] delay-line launch value of the last capture (cq) |
 | 3, 4 | Counter A bits 7:0, 15:8 (0 while GATE = 1) |
 | 5, 6 | Counter B (0 while GATE = 1) |
-| 7, 8 | Counter C |
-| 9, 10, 11 | Delay-line taps 0-7, 8-15, 16-23, raw (see below) |
-| 12-17 | Leaky nodes: node k of variant v is bit n % 8 of byte 12 + n / 8, n = 12 v + k (variants: 0 plain, 1 high-threshold reader, 2 low-threshold reader, 3 beside the aggressor) |
+| 7, 8, 9 | Delay-line taps 0-7, 8-15, 16-23, raw (see below) (v5: 9-11) |
+| 10-17 | Leaky nodes: node k of variant v is bit n % 8 of byte 10 + n / 8, n = 16 v + k, so variant v fills bytes 10 + 2v and 11 + 2v (variants: 0 plain, 1 high-threshold reader, 2 low-threshold reader, 3 beside the aggressor) (v5: 12-17, n = 12 v + k) |
 | 18-21 | Static latches 0-31 |
 | 22 | Oscillating-release latches 0-7 |
-| 23 | [0] fighting-driver net as read, [1] threshold-biased inverter (**v5:** not built in, reads 0) |
+| 23 | [0] fighting-driver net as read, [1] threshold-biased inverter (not built in v5 / v6: reads 0) |
 | 24-31 | 0 |
 
-Absent blocks read 0. **Counters** are 16-bit and free-running; **v4:** cleared to 0 by `rst_n`. Read before and
-after a gate and take the difference modulo 65,536 (one short gate first for the coarse value if a long gate may
-exceed 65,535 counts).
+Absent blocks read 0. **Counters** are 16-bit and free-running, cleared to 0 by `rst_n`. Read before and after a
+gate and take the difference modulo 65,536 (one short gate first for the coarse value if a long gate may exceed
+65,535 counts). **v6:** there is no counter of the board clock any more; the host times the gate itself (its own
+clock count, or a count of the board clock on counter A or B, source 1 = clock / 2).
+
 Each counter takes GATE into its own clock domain with two flops; the count is that of a window shifted by two
-source edges at both ends, so it is exact for the window. Read the counters a few clocks after GATE falls.
+source edges at both ends, so it is exact for the window. A counter stops two edges **of its own source** after GATE
+falls: read it after that. **v6:** status bit 1 shows counter A's synchronised gate, so when it reads 0 after GATE
+fell, counter A has stopped and can be read; this works with the board clock stopped too (quiet mode). It does not
+move while counter A has no running source (source 0, or a ring that is off). For a slow source on counter B (for
+example a probe in bypass, one edge per 32 clocks) wait at least two of its periods.
+
 **Delay-line taps** are raw: tap i is inverted i + 1 times, so a reached tap reads cq XOR ((i + 1) AND 1) and an
 unreached one the opposite; the edge is where the alternation breaks. In stream mode the host simply keeps RADDR
-on 9, 10 or 11: a new sample every clock (it inverts from clock to clock as the launch flop toggles). The glitch
+on 7, 8 or 9: a new sample every clock (it inverts from clock to clock as the launch flop toggles). The glitch
 flag (sticky) is set when the edge misses tap 12 in some clock.
 
 ## 4. Counter sources (SEL_A, SEL_B)
@@ -122,31 +142,28 @@ flag (sticky) is set when the edge misses tap 12 in some clock.
 |---|---|
 | 0 | none (0) |
 | 1 | board clock / 2 (a flop toggling on the falling clock edge): exact known count = gate cycles / 2 |
-| 2-17 | rings 0-15 (2 = reference A, 3 = reference B, 4 = NAND4 ring, 5 = self-timed, ...; list in `sp_core.v`); **v4:** ring 11 (code 13) is 10 stages of `inv_1`, each loaded by the input of one extra `inv_8` (about 20 fF) |
+| 2-17 | rings 0-15 (2 = reference A, 3 = reference B, 4 = NAND4 ring, 5 = self-timed, ...; list in `sp_core.v`); ring 11 (code 13) is 10 stages of `inv_1`, each loaded by the input of one extra `inv_8` (about 20 fF) |
 | 18-21 | ageing rings 0-3 |
-| 22 | long-wire victim ring (**v4:** 24 stages after the head, was 6) |
-| 23, 24 | coupled ring pair X, Y (**v4:** 24 stages after the head each, was 6; **v5:** not built in, count 0) |
-| 25 | chaotic network (**v5:** not built in, counts 0) |
+| 22 | long-wire victim ring (24 stages after the head) |
+| 23, 24 | coupled ring pair X, Y (not built in v5 / v6: count 0) |
+| 25 | chaotic network (not built in v5 / v6: counts 0) |
 | 26 | Galois ring oscillator |
-| 27-30 | none |
-| 31 | on SEL_B: bit-statistics mode (phase 4); on SEL_A: board clock / 2 |
+| 27-30 | **v6:** counter-limit probe 0-3 (rings of 3, 5, 7, 9 stages), each divided by 16 (section 7) |
+| 31 | none (**v6**; v5: bit-statistics mode on SEL_B, board clock / 2 on SEL_A) |
 
 **Beat flop:** samples channel A's source on rising edges of channel B's source; RAW_SEL = 1 shows it (retimed).
-**Bit-statistics mode** (SEL_B = 31, 15a): the beat flop samples channel A's source with the board clock / 2;
-counter A counts the samples that are a 0-to-1 transition, counter B the samples that are 1, counter C the clock.
-Samples = C / 2, bias = 2 B / C, transition rate = 2 A / C. **v4:** counter A's transition detector has its own pair of
-sample flops clocked by counter A's clock net (counter B and the beat flop share counter B's clock net), so clock
-skew cannot make a sample count twice or be missed.
+**v6:** the on-chip bit statistics are gone; with the beat flop on the RAW pin (RAW_SEL = 1) the host counts 1s and
+0-to-1 transitions itself, one sample per board clock.
 
 **Expected ring frequencies (v4)** from the circuit-simulation stage delays (`scripts/ring_freq.py`,
 `results/ring_freq_v4.txt`; typical corner, no layout): 241 to 588 MHz, all below 600 MHz; at the fast corner
-(1.45 x) the smallest divided output (/ 32) stays at or below about 27 MHz, under the 33 MHz pad limit. The chaotic
-network has no fixed frequency and is not bounded by this (v5: not built in).
+(1.45 x) the smallest divided output (/ 32) stays at or below about 27 MHz, under the 33 MHz pad limit.
 
 ## 5. Leaky nodes
 
-Set LEAK_VAL and LEAK_FLIP in the chain, pulse LEAK_WE (all 48 nodes written together), then read the bytes or put
-one node on the RAW pin (RAW_SEL = 0, RADDR = its byte, RBIT = its bit) and time the flip on the host.
+Set LEAK_VAL and LEAK_FLIP in the chain, pulse LEAK_WE (all 64 nodes written together), then read the bytes 10-17 or
+put one node on the RAW pin (RAW_SEL = 0, RADDR = its byte, RBIT = its bit) and time the flip on the host.
+**v6:** each group of 8 nodes (one read byte) has its own write-enable buffer (`buf_2`) and data inverter (`inv_2`).
 
 ## 6. Latches
 
@@ -156,9 +173,38 @@ one node on the RAW pin (RAW_SEL = 0, RADDR = its byte, RBIT = its bit) and time
 | 1 | 1 | Q forced to LAT_VAL |
 | 0 | x | hold; the falling edge of LAT_ARM after arming releases every cell (static and oscillating) |
 
-**v4:** each cell is two `nand3_1` (was `nand2_1`): one input is a release net shared by both sides of the cell (one
-`buf_4` per 8 cells), one is the force input of that side, one the other side's output. The release therefore reaches
-both sides of a cell at the same instant (v3 used separate set and reset nets, 10-24 ps apart).
+Each cell is two `nand3_1`: one input is a release net shared by both sides of the cell (one `buf_4` per 8 cells),
+one is the force input of that side, one the other side's output. The release therefore reaches both sides of a cell
+at the same instant.
 
 Read at least two clocks after the release. A reconfiguration between release and read is safe only with LAT_ARM low
 (see section 2).
+
+## 7. Counter-limit probe (v6)
+
+Four rings, each followed by a ripple divider of four toggle flops (divide by 16) whose output is a counter source:
+
+| Probe | Stages | Enable (cfg bit) | Source code | Expected ring frequency, typical 25 °C 1.8 V (ESTIMATED) |
+|---|---|---|---|---|
+| 0 | 3 | 56 | 27 | about 2.8 GHz (3.7 GHz without wiring) |
+| 1 | 5 | 57 | 28 | about 1.9 GHz (2.4 GHz) |
+| 2 | 7 | 58 | 29 | about 1.4 GHz (1.7 GHz) |
+| 3 | 9 | 59 | 30 | about 1.06 GHz (1.36 GHz) |
+
+- Ring: an enable NAND (`nand2_2`, stage 1), a bypass NAND (`nand2_2`, stage 2) and `inv_2` stages; the first divider
+  flop (`dfrtp_2`, the flop counters A and B are built from) is clocked straight from the ring's last node and is the
+  device under test. Frequencies per corner, temperature and supply: `results/probe_freq_v6.txt`
+  (`scripts/probe_freq.py`); the simulated toggle-flop limit is 2.7 GHz typical, 1.65 GHz slow corner at 1.8 V.
+- **Use:** enable one probe, select its code on counter A (the board clock / 2 on counter B gives the gate length if
+  wanted), gate, read. Where a probe divides correctly, count x 16 / gate time is its ring frequency. The 7- and
+  9-stage probes are expected to divide correctly everywhere and give the stage delay; extrapolated to 5 and 3
+  stages, they say what the faster probes should count. Where a probe's count falls off that line, its first flop
+  has stopped dividing correctly. Whether and where that happens, and how it moves with temperature and supply, is
+  the experiment; the rest of the read-out does not depend on the probes.
+- **Bypass (BYP = 1):** a probe with its enable on passes the board clock / 2, so its source counts gate / 32; with
+  its enable off it is static. (The other rings pass the clock in bypass whatever their enable.) This lets a
+  gate-level test tell the four probes apart.
+- **Divided outputs:** at most about 6.1 GHz at the fast corner (3-stage ring, cold, 1.95 V, without wiring), so at
+  most about 380 MHz into counter A or B and 11.9 MHz on a DIV pin at its smallest setting (pad limit 33 MHz).
+- A running probe draws a few tenths of a milliampere and switches at GHz rates: like a small noisy heater. Run one
+  at a time and keep them off during sensitive measurements.
