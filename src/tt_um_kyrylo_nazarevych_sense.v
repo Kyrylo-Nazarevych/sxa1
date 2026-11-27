@@ -1,14 +1,17 @@
 // tt_um_kyrylo_nazarevych_sense - Tiny Tapeout top of SXA-1, the Standard-cell Sensor eXploration Array (ARCHITECTURE.md,
-// version 3).  Pin and configuration-chain map: docs/REGISTERS.md.
+// version 3; design version 6, section 18).  Pin and configuration-chain map: docs/REGISTERS.md.
 // The build phase (section 15) is chosen with the define SP_PHASE (1 read-out skeleton, 2 Class A, 3 A + B,
 // 4 A + B + C); default 4.  Every block can also be switched individually through the parameters of sp_core.
 // v5 (lead's decision): the submitted build is phase 4 WITHOUT the chaotic network and the oddities (fighting
-// drivers, threshold-biased inverter, coupled ring pair X / Y); the Galois ring and the statistics mode stay.
-//   SP_CHAOS_ODD     : put the chaotic network and the oddities back (v4 build; not submitted)
-//   SP_NO_MULTIDRIVE : fallback build without the nets that have two enabled drivers (in v5 only the 12 quiet
+// drivers, threshold-biased inverter, coupled ring pair X / Y); the Galois ring stays.
+// v6 (owner's decision): counter C and the bit-statistics mode removed, 64 leaky nodes, GHz counter-limit probe.
+//   SP_CHAOS_ODD     : put the chaotic network and the oddities back (v4 build; not submitted).  They use chain bits
+//                      54 and 56-62, so this build has no counter-limit probe (its enables are bits 56-59)
+//   SP_NO_MULTIDRIVE : fallback build without the nets that have two enabled drivers (in v5 and v6 only the 12 quiet
 //                      heaters), for a flow with ERROR_ON_SYNTH_CHECKS = true (src/config_fallback.json); the
-//                      version byte then reads 0x3C
-//   SP_NO_GARO_STAT  : also without the Galois ring and the statistics mode (area accounting only)
+//                      version byte then reads 0x6C
+//   SP_NO_GARO       : without the Galois ring (area accounting only)
+//   SP_NO_PROBE      : without the counter-limit probe (area accounting only)
 `timescale 1ns / 1ps
 `default_nettype none
 `ifndef SP_PHASE
@@ -35,11 +38,19 @@ module tt_um_kyrylo_nazarevych_sense (
     input  wire       clk,
     input  wire       rst_n
 );
-`ifdef SP_NO_GARO_STAT
-  sp_core #(.PHASE(`SP_PHASE), .EN_MD(`SP_MD), .EN_CH(`SP_CO), .EN_ODD(`SP_CO), .EN_GARO(0), .EN_STAT(0)) u_core (
+`ifdef SP_CHAOS_ODD
+  localparam PRB = 0;
+`elsif SP_NO_PROBE
+  localparam PRB = 0;
 `else
-  sp_core #(.PHASE(`SP_PHASE), .EN_MD(`SP_MD), .EN_CH(`SP_CO), .EN_ODD(`SP_CO)) u_core (
+  localparam PRB = (`SP_PHASE >= 2) ? 1 : 0;
 `endif
+`ifdef SP_NO_GARO
+  localparam GARO = 0;
+`else
+  localparam GARO = (`SP_PHASE >= 4) ? 1 : 0;
+`endif
+  sp_core #(.PHASE(`SP_PHASE), .EN_MD(`SP_MD), .EN_CH(`SP_CO), .EN_ODD(`SP_CO), .EN_GARO(GARO), .EN_PRB(PRB)) u_core (
       .ui_in(ui_in), .uo_out(uo_out), .uio_in(uio_in), .uio_out(uio_out), .uio_oe(uio_oe),
       .clk(clk), .rst_n(rst_n));
   wire _unused = ena;

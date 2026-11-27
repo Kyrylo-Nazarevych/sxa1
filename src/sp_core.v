@@ -1,7 +1,9 @@
 // sp_core.v - read-out and block assembly of SXA-1, architecture version 3 (ARCHITECTURE.md
-// section 15 and 15a).  Pin and configuration-chain map: docs/REGISTERS.md.
+// section 15 and 15a), design version 6 (section 18).  Pin and configuration-chain map: docs/REGISTERS.md.
 // Build phases (section 15): 1 read-out + 4 rings + 2 quiet / 2 noisy heater units + 8 leaky nodes + beat flop;
-// 2 all Class A; 3 + Class B; 4 + Class C (chaotic network, Galois ring, oddities, bit-statistics mode).
+// 2 all Class A (v6: + the GHz counter-limit probe); 3 + Class B; 4 + Class C (chaotic network, Galois ring, oddities).
+// v6 (owner's decision): counter C and the bit-statistics mode removed (the host knows the gate length and counts
+// 1s and transitions from the RAW pin); 64 leaky nodes (16 per variant); the GHz counter-limit probe (sp_probe).
 `timescale 1ns / 1ps
 `default_nettype none
 
@@ -132,28 +134,22 @@ endmodule
 
 // ---------------------------------------------------------------------------------------------------------------
 // sp_beat - beat flop (section 15 rule 6): samples d (channel-A source) on rising edges of c (channel-B source).
-// A second flop retimes it to the board clock for the raw pin and the status byte, so the pin never toggles faster
-// than clk / 2 whatever the two rings do.  All three flops are cleared asynchronously by rst (their clocks c may not
-// run during reset), so the status byte and the raw pin read 0 after reset.
+// Two more flops retime it to the board clock for the raw pin and the status byte, so the pin never toggles faster
+// than clk / 2 whatever the two rings do.  All flops are cleared asynchronously by rst (their clocks c may not
+// run during reset), so the status byte and the raw pin read 0 after reset.  (v6: the previous-sample flop of the
+// statistics mode is gone with that mode.)
 // ---------------------------------------------------------------------------------------------------------------
 module sp_beat (
     input  wire clk,
     input  wire rst,    // asynchronous, active high
     input  wire d,
     input  wire c,
-    output reg  q,
-    output reg  qp,     // q one sample earlier (15a: the 0-to-1 transitions are q & !qp)
-    output reg  qr      // q retimed to clk by two flops (review fix: one flop could go metastable on the pin)
+    output reg  qr      // the sample retimed to clk by two flops (review fix: one flop could go metastable on the pin)
 );
-  reg qr1;
+  reg q, qr1;
   always @(posedge c or posedge rst) begin
-    if (rst) begin
-      q  <= 1'b0;
-      qp <= 1'b0;
-    end else begin
-      q  <= d;
-      qp <= q;
-    end
+    if (rst) q <= 1'b0;
+    else q <= d;
   end
   always @(posedge clk or posedge rst) begin
     if (rst) begin
@@ -239,7 +235,8 @@ module sp_nheats #(
   wire _unused = &{1'b0, grp};
 endmodule
 
-// leaky nodes: 4 variants x NPV nodes, all written together by the write pin; q[12*v + k] = node k of variant v
+// leaky nodes: 4 variants x NPV nodes (v6: up to 16), all written together by the write pin;
+// q[16*v + k] = node k of variant v (v6; v5: 12 per variant, q[12*v + k])
 // Review fix: with FLIP = 1 the writers' data changes only when the write-enable, taken into the board-clock domain
 // by two flops (we_s), has also fallen, i.e. one to two clocks after the write ends, so the data never changes while
 // a writer may still be on.  With the board clock stopped the data does not flip until the clock runs again.
@@ -253,7 +250,7 @@ module sp_leakarr #(
     input  wire        val,
     input  wire        flip,    // 0: after the write hold the writer's data at the value, 1: set it opposite
     input  wire        aggr,
-    output wire [47:0] q
+    output wire [63:0] q
 );
   reg we_1, we_s;
   always @(posedge clk or posedge rst) begin
@@ -272,11 +269,29 @@ module sp_leakarr #(
       wire [NPV-1:0] qv;
       sp_leak #(.VAR(v), .N(NPV), .DECAY_NS((DECAY_NS == 0) ? 0 : DECAY_NS + 100 * v)) u_lk (
           .we(we), .dat(dat), .aggr(aggr), .q(qv));
-      if (NPV < 12) begin : g_pad
-        assign q[12*v+:12] = {{(12 - NPV){1'b0}}, qv};
+      if (NPV < 16) begin : g_pad
+        assign q[16*v+:16] = {{(16 - NPV){1'b0}}, qv};
       end else begin : g_full
-        assign q[12*v+:12] = qv;
+        assign q[16*v+:16] = qv;
       end
+    end
+  endgenerate
+endmodule
+
+// GHz counter-limit probe (v6, section 18): probe k = ring of 3 + 2k inverting stages and a /16 divider
+// (sp_probe in sp_cells.v); behavioural periods 300, 500, 700, 900 ps (distinct, so a count identifies the probe)
+module sp_probes (
+    input  wire [3:0] en,
+    input  wire       byp,
+    input  wire       bsrc,
+    input  wire       rstn,
+    output wire [3:0] osc
+);
+  genvar k;
+  generate
+    for (k = 0; k < 4; k = k + 1) begin : g_p
+      sp_probe #(.N(3 + 2 * k), .ND(4), .PERIOD_PS(300 + 200 * k)) u_p (.en(en[k]), .byp(byp), .bsrc(bsrc),
+          .rstn(rstn), .osc(osc[k]));
     end
   endgenerate
 endmodule
@@ -308,13 +323,15 @@ module sp_core #(
     parameter EN_DL   = (PHASE >= 2) ? 1 : 0,      // delay-line sampler
     parameter NQH     = (PHASE >= 2) ? 12 : 2,     // quiet heater units
     parameter NNH     = (PHASE >= 2) ? 8 : 2,      // noisy heater units
-    parameter NLEAK   = (PHASE >= 3) ? 12 : 2,     // leaky nodes per variant (4 variants)
+    parameter NLEAK   = (PHASE >= 3) ? 16 : 2,     // leaky nodes per variant (4 variants; v6: 16, was 12)
     parameter EN_LAT  = (PHASE >= 3) ? 1 : 0,      // latch arrays (32 static + 8 oscillating-release)
     parameter EN_LW   = (PHASE >= 3) ? 1 : 0,      // long-wire pair
     parameter EN_CH   = (PHASE >= 4) ? 1 : 0,      // chaotic network
     parameter EN_GARO = (PHASE >= 4) ? 1 : 0,      // Galois ring oscillator (15a)
     parameter EN_ODD  = (PHASE >= 4) ? 1 : 0,      // oddities
-    parameter EN_STAT = (PHASE >= 4) ? 1 : 0,      // bit-statistics mode of the beat flop (15a)
+    // v6: GHz counter-limit probe (4 short rings + /16 dividers, sp_probe).  Its enables are chain bits 56-59, the
+    // oddities' bits: the two cannot be built together (the top builds no probe with SP_CHAOS_ODD)
+    parameter EN_PRB  = (PHASE >= 2) ? 1 : 0,
     // structures that put two enabled drivers on one net (quiet heaters, fighting drivers, coupling of the ring
     // pair): Yosys reports them as "multiple conflicting drivers", so the flow needs ERROR_ON_SYNTH_CHECKS = false.
     // 0 = fallback without them (define SP_NO_MULTIDRIVE); version byte bit 3 tells the host which build it has
@@ -344,7 +361,8 @@ module sp_core #(
     input  wire       rst_n
 );
   localparam [7:0]  ID      = 8'h53;
-  localparam [7:0]  VERSION = 8'h30 | PHASE | ((EN_MD != 0) ? 8'h00 : 8'h08);
+  // v6: 0x60 + phase (v5: 0x30 + phase), so a host can tell the v6 read map from the v5 one
+  localparam [7:0]  VERSION = 8'h60 | PHASE | ((EN_MD != 0) ? 8'h00 : 8'h08);
   localparam        CL      = 63;
   localparam [15:0] RMASK   = (NR >= 16) ? 16'hFFFF : ((16'd1 << NR) - 16'd1);
 
@@ -363,7 +381,7 @@ module sp_core #(
   wire [CL-1:0] cfg;
   wire          cfg_out;
   // asynchronously reset chain flops (review fix): heater groups 39-43, chaotic network 54, Galois ring 55,
-  // oddities 56-62 (fighting drivers, threshold inverter, coupled rings and their coupling)
+  // oddities 56-62 (fighting drivers, threshold inverter, coupled rings and their coupling); v6: probe enables 56-59
   localparam [CL-1:0] CFG_ARST = (63'h7F << 56) | (63'h3 << 54) | (63'h1F << 39);
   sp_chain #(.CL(CL), .ARST(CFG_ARST)) u_chain (.clk(clk), .rst(rst), .shift(cfg_sh), .din(cfg_din), .q(cfg),
       .dout(cfg_out));
@@ -391,6 +409,8 @@ module sp_core #(
   wire [1:0]  ag_mode  = cfg[53:52];
   wire        ch_en    = cfg[54] & ~rst;
   wire        garo_en  = cfg[55] & ~rst;
+  // v6: probe k (3 + 2k stages) enable = bit 56 + k
+  wire [3:0]  prb_en   = cfg[59:56] & {4{~rst}};
   // fen, fa, fb, ten, xen, yen, ce; the enables (fen, ten, xen, yen, ce) forced off while rst = 1
   wire [6:0]  odd      = cfg[62:56] & {~rst, ~rst, ~rst, ~rst, 1'b1, 1'b1, ~rst};
 
@@ -421,7 +441,17 @@ module sp_core #(
     end
   endgenerate
 
-  wire [47:0] leak_q;
+  // GHz counter-limit probe (v6): off and its dividers cleared while rst = 1 (enables forced off, bypass forced)
+  wire [3:0] osc_prb;
+  generate
+    if (EN_PRB) begin : g_prb
+      sp_probes u_prb (.en(prb_en), .byp(byp), .bsrc(bsrc), .rstn(rst_n), .osc(osc_prb));
+    end else begin : g_noprb
+      assign osc_prb = 4'd0;
+    end
+  endgenerate
+
+  wire [63:0] leak_q;
   sp_leakarr #(.NPV(NLEAK), .DECAY_NS(LEAK_DECAY_NS)) u_leak (
       .clk(clk), .rst(rst), .we(leak_we), .val(leak_val), .flip(leak_flp), .aggr(aggr), .q(leak_q));
 
@@ -484,63 +514,41 @@ module sp_core #(
 
   // ------------------------------------------------------------------ oscillator multiplexers
   //   0: 0, 1: !bsrc (board clock / 2), 2-17: ring set, 18-21: ageing rings, 22: long-wire victim,
-  //   23-24: coupled pair, 25: chaotic network, 26: Galois ring, 27-30: 0,
-  //   31: on channel B only, bit-statistics mode (15a): the beat flop samples channel A's source with !bsrc,
-  //       counter A counts the beat flop's rising edges, counter B counts the samples that are 1
-  wire [31:0] osc_src = {~bsrc & (EN_STAT != 0), 4'd0, osc_garo, osc_ch, osc_y, osc_x, osc_lw, osc_age, osc_r,
-                         ~bsrc, 1'b0};
-  localparam [31:0] OMASK = {EN_STAT != 0, 4'd0, EN_GARO != 0, EN_CH != 0, {2{EN_ODD != 0}}, EN_LW != 0,
+  //   23-24: coupled pair, 25: chaotic network, 26: Galois ring, 27-30: probes 0-3 (3, 5, 7, 9 stages, / 16),
+  //   31: 0 (v6: the bit-statistics mode that used it on channel B is removed)
+  wire [31:0] osc_src = {1'b0, osc_prb, osc_garo, osc_ch, osc_y, osc_x, osc_lw, osc_age, osc_r, ~bsrc, 1'b0};
+  localparam [31:0] OMASK = {1'b0, {4{EN_PRB != 0}}, EN_GARO != 0, EN_CH != 0, {2{EN_ODD != 0}}, EN_LW != 0,
                              {4{EN_AGE != 0}}, RMASK, 2'b10};
-  wire mux_a, mux_b;
-  sp_omux #(.MASK(OMASK)) u_omux (.src_i(osc_src), .sel_a(sel_a), .sel_b(sel_b), .osc_a(mux_a), .osc_b(mux_b));
-  wire stat = (EN_STAT != 0) && (sel_b == 5'd31);
+  wire osc_a, osc_b;
+  sp_omux #(.MASK(OMASK)) u_omux (.src_i(osc_src), .sel_a(sel_a), .sel_b(sel_b), .osc_a(osc_a), .osc_b(osc_b));
 
-  wire beat_q, beat_p, beat_r;
-  wire beat_d = mux_a;   // a named net: the testbench drives a behavioural bit source here
-  sp_beat u_beat (.clk(clk), .rst(rst), .d(beat_d), .c(mux_b), .q(beat_q), .qp(beat_p), .qr(beat_r));
-
-  // statistics mode: both counters run on the sample clock (!bsrc); A is enabled on samples that are a 0-to-1
-  // transition, B on samples that are 1 (the gate sync then adds a fixed latency of two samples).
-  // Review fix: each counter's enable comes from sample flops clocked by the same net as that counter, so a
-  // sample can be neither counted twice nor missed through clock skew between the two: counter B and the beat
-  // flop share mux_b; counter A gets its own pair of sample flops (sa_q, sa_p) on its clock net osc_a.
-  wire osc_a  = stat ? mux_b : mux_a;
-  wire osc_b  = mux_b;
-  reg  sa_q, sa_p;
-  always @(posedge osc_a or posedge rst) begin
-    if (rst) begin
-      sa_q <= 1'b0;
-      sa_p <= 1'b0;
-    end else begin
-      sa_q <= beat_d;
-      sa_p <= sa_q;
-    end
-  end
-  wire gate_a = gate_pin & (~stat | (sa_q & ~sa_p));
-  wire gate_b = gate_pin & (~stat | beat_q);
+  wire beat_r;
+  sp_beat u_beat (.clk(clk), .rst(rst), .d(osc_a), .c(osc_b), .qr(beat_r));
 
   // ------------------------------------------------------------------ counters (16-bit, free-running, reset to 0)
-  wire [15:0] cnt_a, cnt_b, cnt_c;
-  wire        cnt_gate_s;
-  sp_ripple u_cnta (.osc(osc_a), .rst(rst), .gate(gate_a),   .gs(), .q(cnt_a));
-  sp_ripple u_cntb (.osc(osc_b), .rst(rst), .gate(gate_b),   .gs(), .q(cnt_b));
-  sp_ripple u_cntc (.osc(clk),   .rst(rst), .gate(gate_pin), .gs(cnt_gate_s), .q(cnt_c));
+  // v6: counter C removed (the host knows the gate length); status bit 1 is counter A's synchronised gate
+  wire [15:0] cnt_a, cnt_b;
+  wire        cnt_a_gs;
+  sp_ripple u_cnta (.osc(osc_a), .rst(rst), .gate(gate_pin), .gs(cnt_a_gs), .q(cnt_a));
+  sp_ripple u_cntb (.osc(osc_b), .rst(rst), .gate(gate_pin), .gs(),         .q(cnt_b));
 
   // divided raw outputs: bit 4 + sel of A and B (divide by 32 to 4096)
   wire dv_a = cnt_a[4'd4 + {1'b0, div_a}];
   wire dv_b = cnt_b[4'd4 + {1'b0, div_b}];
 
   // ------------------------------------------------------------------ read multiplexer
-  //   0 ID, 1 version, 2 status, 3-4 A, 5-6 B, 7-8 C, 9-11 delay-line taps (raw), 12-17 leaky nodes,
-  //   18-22 latches, 23 oddities, 24-31 0.  Counter A and B bytes read 0 while the gate pin is high (their low
-  //   bits toggle at the oscillator rate: never onto a pin).
+  //   v6: 0 ID, 1 version, 2 status, 3-4 A, 5-6 B, 7-9 delay-line taps (raw), 10-17 leaky nodes (variant v in
+  //   bytes 10 + 2v, 11 + 2v), 18-22 latches, 23 oddities, 24-31 0.  Counter A and B bytes read 0 while the gate
+  //   pin is high (their low bits toggle at the oscillator rate: never onto a pin).
+  //   Status: [0] chain output, [1] the gate as counter A's synchroniser sees it (v6; v5: counter C's), [2] glitch
+  //   flag, [3] beat flop (retimed), [4] delay-line launch value of the last capture.
   wire        ab_vis = ~gate_pin;
-  wire [7:0]  status = {3'd0, dl_cq, beat_r, glitch, cnt_gate_s, cfg_out};
-  wire [255:0] rd_src = {64'd0, 6'd0, thr_q, fight_q, lat_q, leak_q, dl_cap, cnt_c,
+  wire [7:0]  status = {3'd0, dl_cq, beat_r, glitch, cnt_a_gs, cfg_out};
+  wire [255:0] rd_src = {64'd0, 6'd0, thr_q, fight_q, lat_q, leak_q, dl_cap,
                          cnt_b & {16{ab_vis}}, cnt_a & {16{ab_vis}}, status, VERSION, ID};
-  localparam [11:0]  LVM   = (NLEAK >= 12) ? 12'hFFF : ((12'd1 << NLEAK) - 12'd1);
+  localparam [15:0]  LVM   = (NLEAK >= 16) ? 16'hFFFF : ((16'd1 << NLEAK) - 16'd1);
   localparam [255:0] RDMASK = {64'd0, 6'd0, EN_ODD != 0, (EN_ODD != 0) && (EN_MD != 0), {40{EN_LAT != 0}}, {4{LVM}}, {24{EN_DL != 0}},
-                               48'hFFFF_FFFF_FFFF, 8'h1F, 8'hFF, 8'hFF};
+                               32'hFFFF_FFFF, 8'h1F, 8'hFF, 8'hFF};
   wire [7:0] rd;
   wire       rd_bit;
   sp_rdmux #(.MASK(RDMASK)) u_rdmux (.src_i(rd_src), .addr(raddr), .bsel(rbit), .byte_o(rd), .bit_o(rd_bit));

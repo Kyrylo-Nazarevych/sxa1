@@ -233,13 +233,20 @@ module sp_leak #(
   assign q = nd;
   wire _unused = aggr;
 `else
-  wire pk_we, pk_dn, pk_one, pk_zero;
+  // v6: one write-enable driver (buf_2) and one data driver (inv_2) per group of 8 nodes (one read byte), so each
+  // driver has 8 writer pins (about 20 fF) plus the group's wire, and the slow-corner slew stays well inside the
+  // 0.75 ns limit on these protected nets, which the flow may not repair.  (v5: one buf_4 and one inv_1 per
+  // variant of 12 nodes; v3: buf_1 for 12 TE pins, 0.85 ns.)
+  localparam NG = (N + 7) / 8;
+  wire pk_one, pk_zero;
+  wire [NG-1:0] pk_we, pk_dn;
   wire [N-1:0] pk_nd, rdn;
-  // write-enable driver: buf_4 (submission fix; v3 had buf_1 for the 12 TE pins, 0.85 ns slew at the slow corner)
-  (* keep *) sky130_fd_sc_hd__buf_4 u_ibw (.A(we), .X(pk_we));
-  (* keep *) sky130_fd_sc_hd__inv_1 u_ibd (.A(dat), .Y(pk_dn));
   genvar k;
   generate
+    for (k = 0; k < NG; k = k + 1) begin : g_g
+      (* keep *) sky130_fd_sc_hd__buf_2 u_ibw (.A(we), .X(pk_we[k]));
+      (* keep *) sky130_fd_sc_hd__inv_2 u_ibd (.A(dat), .Y(pk_dn[k]));
+    end
     if (VAR == 1 || VAR == 2) begin : g_tie
       (* keep *) sky130_fd_sc_hd__conb_1 pk_tie (.HI(pk_one), .LO(pk_zero));
     end else begin : g_notie
@@ -247,7 +254,7 @@ module sp_leak #(
       assign pk_zero = 1'b0;
     end
     for (k = 0; k < N; k = k + 1) begin : g_n
-      (* keep *) sky130_fd_sc_hd__einvp_1 pk_w (.A(pk_dn), .TE(pk_we), .Z(pk_nd[k]));
+      (* keep *) sky130_fd_sc_hd__einvp_1 pk_w (.A(pk_dn[k / 8]), .TE(pk_we[k / 8]), .Z(pk_nd[k]));
       if (VAR == 1) begin : g_v
         (* keep *) sky130_fd_sc_hd__nand4_1 pk_r (.A(pk_nd[k]), .B(pk_one), .C(pk_one), .D(pk_one), .Y(rdn[k]));
       end else if (VAR == 2) begin : g_v
@@ -695,6 +702,97 @@ module sp_garo #(
   wire ro;
   (* keep *) sky130_fd_sc_hd__buf_1 u_ob (.A(pk_n[N]), .X(ro));
   assign osc = byp ? ~bsrc : ro;
+`endif
+endmodule
+
+// ---------------------------------------------------------------------------------------------------------------
+// sp_probe - one ring of the GHz counter-limit probe (v6, ARCHITECTURE.md section 18): a short ring of N inverting
+// stages and a ripple divider of ND = 4 toggle flops (/16) whose output goes to an oscillator-multiplexer code.  The
+// first toggle flop (pk_f0) is the device under test: it is clocked directly by the ring's last node, and whether it
+// still divides correctly at the ring's frequency is the experiment.  The four probes (3, 5, 7, 9 stages) counted
+// against their stage counts show where the flops stop dividing, and how that moves with temperature and supply.
+// Ring (pk_n[0] .. pk_n[N-1], N odd = N inversions):
+//   stage 0 = enable NAND  pk_hd nand2_2: A = feedback pk_n[N-1], B = run = en & !byp (u_en);
+//   stage 1 = bypass NAND  pk_bs nand2_2: A = pk_n[0], B = !(bsrc & byp & en) (u_bp);
+//   stages 2 .. N-1        g_st[i].pk_c inv_2.
+//   en = 0, byp = 0: stage 0 = 1, the ring is static (last node 1).
+//   en = 1, byp = 0: stage 1's B input is 1, so it inverts: the ring runs.
+//   byp = 1        : stage 0 is held at 1, the loop is open (finite in a zero-delay simulation); with en = 1 stage 1
+//                    passes bsrc (board clock / 2) and the last node is !bsrc delayed, as in sp_ring; with en = 0
+//                    the ring is static.  Unlike sp_ring the bypass source is gated by the probe's own enable, so a
+//                    gate-level test can tell the four probes apart (only the enabled one counts in bypass).
+// Divider: pk_f0, g_d[j].pk_f dfrtp_2 (reset type: their clock does not run during reset and the gate-level test
+//   needs known values; dfrtp_2 because counters A and B are built from it, synthesis excludes dfrtp_1, so the probe
+//   measures the counters' own flop); toggle inverter pk_i0, g_d[j].pk_i inv_1 = D of its own flop and clock of the
+//   next (ripple, as sp_ripple; the simulated toggle stage was dfxtp_1 + inv_1); output flop ND-1 through u_ob.
+// Every ring and divider cell and net is protected (pk_): the flow may neither buffer the ring nor move the tap.
+// ---------------------------------------------------------------------------------------------------------------
+module sp_probe #(
+    parameter N         = 3,
+    parameter ND        = 4,
+    parameter PERIOD_PS = 300    // behavioural model only
+) (
+    input  wire en,
+    input  wire byp,
+    input  wire bsrc,
+    input  wire rstn,            // asynchronous reset of the divider, active low
+    output wire osc
+);
+`ifdef SP_BEHAV
+  reg ro;
+  wire run = en & ~byp;
+  initial ro = 1'b0;
+  always begin
+    if (run) begin
+      #(PERIOD_PS / 2000.0);
+      if (run) ro = ~ro;
+    end else begin
+      ro = 1'b0;
+      @(posedge run);
+    end
+  end
+  wire tap = run ? ro : ((byp & en) ? ~bsrc : 1'b1);   // the DUT flop's clock (last ring node)
+  reg  [ND-1:0] dq;
+  wire [ND-1:0] dn = ~dq;
+  always @(posedge tap or negedge rstn) begin
+    if (!rstn) dq[0] <= 1'b0;
+    else dq[0] <= dn[0];
+  end
+  genvar j;
+  generate
+    for (j = 1; j < ND; j = j + 1) begin : g_d
+      always @(posedge dn[j-1] or negedge rstn) begin
+        if (!rstn) dq[j] <= 1'b0;
+        else dq[j] <= dn[j];
+      end
+    end
+  endgenerate
+  assign osc = dq[ND-1];
+`else
+  wire pk_run, pk_bpn, pk_rb;
+  wire [N-1:0]  pk_n;
+  wire [ND-1:0] pk_q, pk_d;
+  (* keep *) sky130_fd_sc_hd__and2b_1 u_en (.A_N(byp), .B(en), .X(pk_run));
+  (* keep *) sky130_fd_sc_hd__nand3_1 u_bp (.A(bsrc), .B(byp), .C(en), .Y(pk_bpn));
+  (* keep *) sky130_fd_sc_hd__buf_1   u_rb (.A(rstn), .X(pk_rb));
+  (* keep *) sky130_fd_sc_hd__nand2_2 pk_hd (.A(pk_n[N-1]), .B(pk_run), .Y(pk_n[0]));
+  (* keep *) sky130_fd_sc_hd__nand2_2 pk_bs (.A(pk_n[0]), .B(pk_bpn), .Y(pk_n[1]));
+  genvar i;
+  generate
+    for (i = 2; i < N; i = i + 1) begin : g_st
+      (* keep *) sky130_fd_sc_hd__inv_2 pk_c (.A(pk_n[i-1]), .Y(pk_n[i]));
+    end
+  endgenerate
+  // device under test: the first toggle flop, clocked by the last ring node
+  (* keep *) sky130_fd_sc_hd__dfrtp_2 pk_f0 (.CLK(pk_n[N-1]), .D(pk_d[0]), .RESET_B(pk_rb), .Q(pk_q[0]));
+  (* keep *) sky130_fd_sc_hd__inv_1   pk_i0 (.A(pk_q[0]), .Y(pk_d[0]));
+  generate
+    for (i = 1; i < ND; i = i + 1) begin : g_d
+      (* keep *) sky130_fd_sc_hd__dfrtp_2 pk_f (.CLK(pk_d[i-1]), .D(pk_d[i]), .RESET_B(pk_rb), .Q(pk_q[i]));
+      (* keep *) sky130_fd_sc_hd__inv_1   pk_i (.A(pk_q[i]), .Y(pk_d[i]));
+    end
+  endgenerate
+  (* keep *) sky130_fd_sc_hd__buf_1 u_ob (.A(pk_q[ND-1]), .X(osc));
 `endif
 endmodule
 
