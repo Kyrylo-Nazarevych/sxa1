@@ -1,5 +1,5 @@
 out/
-spice/
+spice/machine.env
 .DS_Store
 .idea
 *.vcd

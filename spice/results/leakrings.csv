@@ -1,0 +1,141 @@
+type,N,nand,lib,corner,temp,vdd,f_MHz,I_uA,P_uW,err
+leak_einvp_restored,3,nand2_1,dif,tt,-20,1.6,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_restored,3,nand2_1,dif,tt,-20,1.75,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_restored,3,nand2_1,dif,tt,-20,1.8,nan,nan,nan,coarse crossings coincide ta=26.6879 tb=26.6879
+leak_einvp_restored,3,nand2_1,dif,tt,-20,1.85,4.270219489281752e-06,nan,nan,fine pass failed; coarse period
+leak_einvp_restored,3,nand2_1,dif,tt,-20,1.95,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_restored,3,nand2_1,dif,tt,15,1.6,2.50728365902948e-07,2.0018800000000003,3.2030080000000005,
+leak_einvp_restored,3,nand2_1,dif,tt,15,1.75,3.3737144461103094e-07,6.45926,11.303704999999999,
+leak_einvp_restored,3,nand2_1,dif,tt,15,1.8,3.9318036520165047e-07,9.31364,16.764552,
+leak_einvp_restored,3,nand2_1,dif,tt,15,1.85,5.638351616628174e-07,12.9894,24.03039,
+leak_einvp_restored,3,nand2_1,dif,tt,15,1.95,6.599849787418837e-07,24.4433,47.664435,
+leak_einvp_restored,3,nand2_1,dif,tt,25,1.6,1.067874076288924e-06,nan,nan,fine pass failed; coarse period
+leak_einvp_restored,3,nand2_1,dif,tt,25,1.75,1.6154827870309042e-06,7.25182,12.690685,
+leak_einvp_restored,3,nand2_1,dif,tt,25,1.8,1.746834735459348e-06,10.318100000000001,18.572580000000002,
+leak_einvp_restored,3,nand2_1,dif,tt,25,1.85,1.7901577128945057e-06,13.758799999999999,25.45378,
+leak_einvp_restored,3,nand2_1,dif,tt,25,1.95,0.0004796163069544356,nan,nan,fine pass failed; coarse period
+leak_einvp_restored,3,nand2_1,dif,tt,35,1.6,3.2021518460405386e-06,2.70014,4.3202240000000005,
+leak_einvp_restored,3,nand2_1,dif,tt,35,1.75,3.4332147043212495e-06,7.69055,13.4584625,
+leak_einvp_restored,3,nand2_1,dif,tt,35,1.8,3.5525745507769485e-06,10.4146,18.746280000000002,
+leak_einvp_restored,3,nand2_1,dif,tt,35,1.85,3.832683437978367e-06,14.328199999999999,26.50717,
+leak_einvp_restored,3,nand2_1,dif,tt,35,1.95,4.2004523047041695e-06,24.1206,47.03517,
+leak_einvp_restored,3,nand2_1,dif,tt,85,1.6,0.0001279492297456369,4.88408,7.814528,
+leak_einvp_restored,3,nand2_1,dif,tt,85,1.75,0.0001250844319915943,10.918,19.106499999999997,
+leak_einvp_restored,3,nand2_1,dif,tt,85,1.8,0.00012411136264347272,13.7423,24.736140000000002,
+leak_einvp_restored,3,nand2_1,dif,tt,85,1.85,0.0001207318280489012,16.6858,30.868730000000003,
+leak_einvp_restored,3,nand2_1,dif,tt,85,1.95,0.0001204012733638671,24.7731,48.307545,
+leak_einvp_restored,3,nand2_1,dif,tt,125,1.6,0.0009185587445873924,5.74425,9.190800000000001,
+leak_einvp_restored,3,nand2_1,dif,tt,125,1.75,0.000763304007193377,10.587399999999999,18.527949999999997,
+leak_einvp_restored,3,nand2_1,dif,tt,125,1.8,0.0007247889414602468,12.7561,22.96098,
+leak_einvp_restored,3,nand2_1,dif,tt,125,1.85,0.000677324136174663,15.142100000000001,28.012885000000004,
+leak_einvp_restored,3,nand2_1,dif,tt,125,1.95,0.0005728124863957035,20.6942,40.35368999999999,
+leak_einvp_restored,3,nand2_1,dif,ss,-20,1.6,1.0335917312661486e-05,nan,nan,fine pass failed; coarse period
+leak_einvp_restored,3,nand2_1,dif,ss,-20,1.8,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_restored,3,nand2_1,dif,ss,-20,1.95,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_restored,3,nand2_1,dif,ss,15,1.6,3.3973299704296396e-08,0.315182,0.5042912,
+leak_einvp_restored,3,nand2_1,dif,ss,15,1.8,7.70938694954977e-07,3.19071,5.743278,
+leak_einvp_restored,3,nand2_1,dif,ss,15,1.95,5.742037803280082e-07,12.4953,24.365835,
+leak_einvp_restored,3,nand2_1,dif,ss,25,1.6,1.1484827394529088e-07,0.308126,0.49300160000000004,
+leak_einvp_restored,3,nand2_1,dif,ss,25,1.8,1.632232011987112e-07,2.7076000000000002,4.87368,
+leak_einvp_restored,3,nand2_1,dif,ss,25,1.95,2.2883399924027104e-06,12.589799999999999,24.550109999999997,
+leak_einvp_restored,3,nand2_1,dif,ss,35,1.6,3.3713031974788043e-07,0.308643,0.4938288,
+leak_einvp_restored,3,nand2_1,dif,ss,35,1.8,3.9935464289707834e-07,2.1562799999999998,3.8813039999999996,
+leak_einvp_restored,3,nand2_1,dif,ss,35,1.95,4.803540016850818e-07,7.4755400000000005,14.577303,
+leak_einvp_restored,3,nand2_1,dif,ss,85,1.6,3.283289435753578e-05,0.5216590000000001,0.8346544000000002,
+leak_einvp_restored,3,nand2_1,dif,ss,85,1.8,2.894950916107217e-05,1.8869,3.39642,
+leak_einvp_restored,3,nand2_1,dif,ss,85,1.95,2.759244849869487e-05,4.16729,8.1262155,
+leak_einvp_restored,3,nand2_1,dif,ss,125,1.6,0.0022095248195922986,1.1027,1.76432,
+leak_einvp_restored,3,nand2_1,dif,ss,125,1.8,0.0013665215876247803,nan,nan,fine pass failed; coarse period
+leak_einvp_restored,3,nand2_1,dif,ss,125,1.95,0.0006003006305557824,5.46781,10.6622295,
+leak_einvp_restored,3,nand2_1,dif,ff,-20,1.6,1.2331368535280044e-06,5.158399999999999,8.25344,
+leak_einvp_restored,3,nand2_1,dif,ff,-20,1.8,1.693715300007791e-06,23.4468,42.20424,
+leak_einvp_restored,3,nand2_1,dif,ff,-20,1.95,2.3868057378809936e-06,57.4895,112.104525,
+leak_einvp_restored,3,nand2_1,dif,ff,15,1.6,3.9412284020683574e-05,10.1912,16.30592,
+leak_einvp_restored,3,nand2_1,dif,ff,15,1.8,3.961283994748922e-05,29.2483,52.64694,
+leak_einvp_restored,3,nand2_1,dif,ff,15,1.95,4.122120286767664e-05,53.5777,104.47651499999999,
+leak_einvp_restored,3,nand2_1,dif,ff,25,1.6,7.629836935125022e-05,11.1275,17.804,
+leak_einvp_restored,3,nand2_1,dif,ff,25,1.8,7.598934325450199e-05,29.906399999999998,53.83152,
+leak_einvp_restored,3,nand2_1,dif,ff,25,1.95,7.777755308706884e-05,52.541399999999996,102.45572999999999,
+leak_einvp_restored,3,nand2_1,dif,ff,35,1.6,0.00013293877106082482,11.6892,18.70272,
+leak_einvp_restored,3,nand2_1,dif,ff,35,1.8,0.00013167250414768385,29.5701,53.22618,
+leak_einvp_restored,3,nand2_1,dif,ff,35,1.95,0.0001331834575491047,50.2038,97.89741,
+leak_einvp_restored,3,nand2_1,dif,ff,85,1.6,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_restored,3,nand2_1,dif,ff,85,1.8,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_restored,3,nand2_1,dif,ff,85,1.95,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_restored,3,nand2_1,dif,ff,125,1.6,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_restored,3,nand2_1,dif,ff,125,1.8,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_restored,3,nand2_1,dif,ff,125,1.95,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_restored,3,nand2_1,raw,tt,-20,1.8,9.302325581395349e-07,1.7864200000000001,3.2155560000000003,
+leak_einvp_restored,3,nand2_1,raw,tt,25,1.8,2.0569529122339325e-06,6.54158,11.774844,
+leak_einvp_restored,3,nand2_1,raw,tt,85,1.8,8.528726456450617e-05,11.2034,20.16612,
+leak_einvp_restored,3,nand2_1,raw,tt,125,1.8,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_pure,2,nand2_1,dif,tt,-20,1.6,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_pure,2,nand2_1,dif,tt,-20,1.75,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_pure,2,nand2_1,dif,tt,-20,1.8,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_pure,2,nand2_1,dif,tt,-20,1.85,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_pure,2,nand2_1,dif,tt,-20,1.95,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_pure,2,nand2_1,dif,tt,15,1.6,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_pure,2,nand2_1,dif,tt,15,1.75,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_pure,2,nand2_1,dif,tt,15,1.8,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_pure,2,nand2_1,dif,tt,15,1.85,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_pure,2,nand2_1,dif,tt,15,1.95,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_pure,2,nand2_1,dif,tt,25,1.6,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_pure,2,nand2_1,dif,tt,25,1.75,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_pure,2,nand2_1,dif,tt,25,1.8,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_pure,2,nand2_1,dif,tt,25,1.85,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_pure,2,nand2_1,dif,tt,25,1.95,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_pure,2,nand2_1,dif,tt,35,1.6,0.009315323707498912,nan,nan,fine pass failed; coarse period
+leak_einvp_pure,2,nand2_1,dif,tt,35,1.75,nan,nan,nan,no 3 periods within 10000 s 
+leak_einvp_pure,2,nand2_1,dif,tt,35,1.8,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_pure,2,nand2_1,dif,tt,35,1.85,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_pure,2,nand2_1,dif,tt,35,1.95,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_pure,2,nand2_1,dif,tt,85,1.6,0.9852216748768049,nan,nan,fine pass failed; coarse period
+leak_einvp_pure,2,nand2_1,dif,tt,85,1.75,0.9569377990427882,nan,nan,fine pass failed; coarse period
+leak_einvp_pure,2,nand2_1,dif,tt,85,1.8,0.9009009009009714,nan,nan,fine pass failed; coarse period
+leak_einvp_pure,2,nand2_1,dif,tt,85,1.85,nan,nan,nan,no 3 periods within 10000 s 
+leak_einvp_pure,2,nand2_1,dif,tt,85,1.95,0.9433962264152933,nan,nan,fine pass failed; coarse period
+leak_einvp_pure,2,nand2_1,dif,tt,125,1.6,0.9847365829640596,nan,nan,fine pass failed; coarse period
+leak_einvp_pure,2,nand2_1,dif,tt,125,1.75,0.9465215333648909,nan,nan,fine pass failed; coarse period
+leak_einvp_pure,2,nand2_1,dif,tt,125,1.8,0.9107468123861605,nan,nan,fine pass failed; coarse period
+leak_einvp_pure,2,nand2_1,dif,tt,125,1.85,nan,nan,nan,no 3 periods within 10000 s 
+leak_einvp_pure,2,nand2_1,dif,tt,125,1.95,0.8557980316645117,nan,nan,fine pass failed; coarse period
+leak_einvp_pure,2,nand2_1,dif,ss,-20,1.6,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_pure,2,nand2_1,dif,ss,-20,1.8,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_pure,2,nand2_1,dif,ss,-20,1.95,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_pure,2,nand2_1,dif,ss,15,1.6,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_pure,2,nand2_1,dif,ss,15,1.8,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_pure,2,nand2_1,dif,ss,15,1.95,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_pure,2,nand2_1,dif,ss,25,1.6,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_pure,2,nand2_1,dif,ss,25,1.8,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_pure,2,nand2_1,dif,ss,25,1.95,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_pure,2,nand2_1,dif,ss,35,1.6,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_pure,2,nand2_1,dif,ss,35,1.8,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_pure,2,nand2_1,dif,ss,35,1.95,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_pure,2,nand2_1,dif,ss,85,1.6,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_pure,2,nand2_1,dif,ss,85,1.8,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_pure,2,nand2_1,dif,ss,85,1.95,nan,nan,nan,no 3 periods within 10000 s 
+leak_einvp_pure,2,nand2_1,dif,ss,125,1.6,0.9429514380009419,nan,nan,fine pass failed; coarse period
+leak_einvp_pure,2,nand2_1,dif,ss,125,1.8,0.8688097306689709,nan,nan,fine pass failed; coarse period
+leak_einvp_pure,2,nand2_1,dif,ss,125,1.95,0.8888888888888565,nan,nan,fine pass failed; coarse period
+leak_einvp_pure,2,nand2_1,dif,ff,-20,1.6,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_pure,2,nand2_1,dif,ff,-20,1.8,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_pure,2,nand2_1,dif,ff,-20,1.95,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_pure,2,nand2_1,dif,ff,15,1.6,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_pure,2,nand2_1,dif,ff,15,1.8,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_pure,2,nand2_1,dif,ff,15,1.95,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_pure,2,nand2_1,dif,ff,25,1.6,0.9852216748768049,nan,nan,fine pass failed; coarse period
+leak_einvp_pure,2,nand2_1,dif,ff,25,1.8,0.9852216748768049,nan,nan,fine pass failed; coarse period
+leak_einvp_pure,2,nand2_1,dif,ff,25,1.95,0.9852216748768049,nan,nan,fine pass failed; coarse period
+leak_einvp_pure,2,nand2_1,dif,ff,35,1.6,0.9852216748768049,nan,nan,fine pass failed; coarse period
+leak_einvp_pure,2,nand2_1,dif,ff,35,1.8,0.9803921568627316,nan,nan,fine pass failed; coarse period
+leak_einvp_pure,2,nand2_1,dif,ff,35,1.95,0.9756097560975759,nan,nan,fine pass failed; coarse period
+leak_einvp_pure,2,nand2_1,dif,ff,85,1.6,0.9624639076034761,nan,nan,fine pass failed; coarse period
+leak_einvp_pure,2,nand2_1,dif,ff,85,1.8,0.9246417013407481,nan,nan,fine pass failed; coarse period
+leak_einvp_pure,2,nand2_1,dif,ff,85,1.95,0.8628127696289852,nan,nan,fine pass failed; coarse period
+leak_einvp_pure,2,nand2_1,dif,ff,125,1.6,0.003385634043769138,nan,nan,fine pass failed; coarse period
+leak_einvp_pure,2,nand2_1,dif,ff,125,1.8,0.0049977135460526805,nan,nan,fine pass failed; coarse period
+leak_einvp_pure,2,nand2_1,dif,ff,125,1.95,0.0059988290285736216,nan,nan,fine pass failed; coarse period
+leak_einvp_pure,2,nand2_1,raw,tt,-20,1.8,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_pure,2,nand2_1,raw,tt,25,1.8,nan,nan,nan,no 3 periods within 10000 s Error: measure  ta  (WHEN) : out of interval | Error: measure  tb  (WHEN) : out 
+leak_einvp_pure,2,nand2_1,raw,tt,85,1.8,0.9803921568627316,nan,nan,fine pass failed; coarse period
+leak_einvp_pure,2,nand2_1,raw,tt,125,1.8,0.9852216748769101,nan,nan,fine pass failed; coarse period
