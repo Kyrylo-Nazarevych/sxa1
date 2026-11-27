@@ -1,0 +1,26 @@
+﻿# Cell-model fault runs of the v5 source (CELLS=yes, behaves as gate level), one at a time, 3 GB memory cap, 300 s wall limit (scripts/mutate.py).
+# 'MISSED' on M00 (no fault) means it passes, as it must. M01b: v5 adaptation of M01 (the coupled pair is not built in). M19 does not apply to v5.
+M00 cells | no fault (baseline: must pass) | MISSED
+M01b cells | v5 adaptation of M01: sources 25/26 (chaotic, Galois) swapped | caught by test_ring_bypass
+M05 cells | ring enable polarity inverted | HANG (wall-clock limit): caught
+M14 cells | noisy heaters not stopped by BYP | HANG (wall-clock limit): caught
+M16 cells | reset does not open the chain clock gate | HANG (wall-clock limit): caught
+M17 cells | ring bypass not forced while shifting / in reset | HANG (wall-clock limit): caught
+M18 cells | Galois ring tap moved (stage 2 -> 3) | MISSED
+M20 cells | glitch flag trip parity wrong | MISSED
+M21 cells | latch force value inverted (force inputs swapped) | caught by test_latches
+M22 cells | counter A/B bytes visible while GATE = 1 | caught by test_counters
+M23 cells | AG_MODE bits swapped | caught by test_aggressor
+M24 cells | delay-line pre-delay select inverted | MISSED
+M00 netcheck | no fault (baseline: must pass) | MISSED
+M01b netcheck | v5 adaptation of M01: sources 25/26 (chaotic, Galois) swapped | MISSED
+M05 netcheck | ring enable polarity inverted | MISSED
+M14 netcheck | noisy heaters not stopped by BYP | MISSED
+M16 netcheck | reset does not open the chain clock gate | MISSED
+M17 netcheck | ring bypass not forced while shifting / in reset | MISSED
+M18 netcheck | Galois ring tap moved (stage 2 -> 3) | caught: SIGNATURE Galois ring stage cells: ['inv_1', 'inv_1', 'inv_1', 'xnor2_1', 'xnor2_1', 'xnor2_1', 'inv_1', 'xnor2_1', 'inv_1', 'inv_1'] expected ['inv_1', 'inv_1', 'xnor2_1', 'inv_1', 'xnor2_1', 'xnor2_1', 'inv_1', 'xnor2_1', 'inv_1', 'inv_1']
+M20 netcheck | glitch flag trip parity wrong | MISSED
+M21 netcheck | latch force value inverted (force inputs swapped) | MISSED
+M22 netcheck | counter A/B bytes visible while GATE = 1 | MISSED
+M23 netcheck | AG_MODE bits swapped | MISSED
+M24 netcheck | delay-line pre-delay select inverted | MISSED
