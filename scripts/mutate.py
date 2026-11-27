@@ -3,7 +3,8 @@
 code moved, each applied to a copy of src/ and run through the cocotb test in RTL (behavioural cells) and with the
 PDK cell models (CELLS=yes, which behaves as the gate level).  A fault is caught when a test fails or the run hangs.
    python3 scripts/mutate.py [M01 M02 ...]      -> out/mut/<id>/{rtl,cells}.log, summary on stdout
-Needs PDK_ROOT (source ~/ttsetup/env.sh).  At most 4 runs at a time."""
+Needs PDK_ROOT (source ~/ttsetup/env.sh).  JOBS (default 3; use 1 for cell-model runs), WALL (s), MEM_KB caps.
+M19 (fighting drivers) does not apply to v5: the oddities are not built in."""
 import os, re, shutil, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 
@@ -11,7 +12,8 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 OUT = os.path.join(ROOT, "out", "mut")
 M = [
     ("M00", "no fault (baseline: must pass)", []),
-    ("M01", "osc mux: sources 23/24 (coupled X/Y) swapped", [("sp_core.v", "osc_y, osc_x, osc_lw", "osc_x, osc_y, osc_lw")]),
+    ("M01", "osc mux: sources 23/24 (coupled X/Y) swapped (v4 source; in v5 the pair is not built in)", [("sp_core.v", "osc_y, osc_x, osc_lw", "osc_x, osc_y, osc_lw")]),
+    ("M01b", "v5 adaptation of M01: sources 25/26 (chaotic, Galois) swapped", [("sp_core.v", "osc_garo, osc_ch,", "osc_ch, osc_garo,")]),
     ("M02", "SEL_A and SEL_B chain fields swapped", [("sp_core.v", "sel_a    = cfg[5:1]", "sel_a    = cfg[10:6]"),
                                                      ("sp_core.v", "sel_b    = cfg[10:6]", "sel_b    = cfg[5:1]")]),
     ("M03", "quiet-heater field off by one (cfg[42:40])", [("sp_core.v", "cfg[41:39]", "cfg[42:40]")]),
@@ -63,6 +65,7 @@ def run(mid, d, mode):
     if mode == "cells":
         env["CELLS"] = "yes"
         env["SKIP_WRAP"] = "1"    # the 65,500-clock wrap is checked in the RTL run
+        lim_default = "3000000"
     log = os.path.join(d, f"{mode}.log")
     tdir = os.path.join(d, "test")
     env["PWD"] = tdir        # the Makefile finds src/ through $(PWD)
@@ -70,7 +73,7 @@ def run(mid, d, mode):
     try:
         # memory cap per run: a fault that closes a zero-delay loop makes the simulator grow without bound (one such
         # run froze the WSL machine); the cap turns it into a crash, which counts as caught like a hang
-        lim = int(os.environ.get("MEM_KB", "1500000"))
+        lim = int(os.environ.get("MEM_KB", "3000000"))
         pr = subprocess.Popen(["bash", "-c", f"ulimit -v {lim}; make"], cwd=tdir, env=env, stdout=subprocess.PIPE,
                               stderr=subprocess.STDOUT, text=True, start_new_session=True)
         out, _ = pr.communicate(timeout=wall)

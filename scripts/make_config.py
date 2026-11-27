@@ -9,7 +9,8 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 
 
 def placements(noqh):
-    args = [sys.executable, os.path.join(ROOT, "scripts", "manual_place.py"), "4"] + (["noqh"] if noqh else [])
+    gpl = os.environ.get("GPL_DEF")   # global-placement DEF of a run of the same netlist (scripts/manual_place.py)
+    args = [sys.executable, os.path.join(ROOT, "scripts", "manual_place.py"), "4"] + (["noqh"] if noqh else []) +         ([f"gpl={gpl}"] if gpl else [])
     return json.loads(subprocess.run(args, capture_output=True, text=True, check=True).stdout)["MANUAL_GLOBAL_PLACEMENTS"]
 
 
@@ -37,14 +38,18 @@ def write(path, fallback):
     k("MAX_FANOUT_CONSTRAINT", 16)
     c("Hold margins: the flow's defaults (v5, lead's decision: the reported slack is already after the 0.25 ns clock"
       " uncertainty the flow subtracts).")
-    c("Repair after global routing (submission fix): v3 left 350 max-slew warnings, most on fan-out buffers that the"
-      " post-placement repair sized on estimated wires; the post-route repair sees the routed lengths.")
-    k("RUN_POST_GRT_DESIGN_REPAIR", True)
-    c("Slew targets of the repair raised (submission fix): the repair estimates wires optimistically against the"
-      " extracted signoff values, so it aims at 50 % (placement) and 40 % (after global routing) below the limit.")
-    k("DESIGN_REPAIR_MAX_SLEW_PCT", 50)
-    k("GRT_DESIGN_REPAIR_MAX_SLEW_PCT", 40)
-    k("RUN_POST_GRT_RESIZER_TIMING", True)
+    pkg = os.environ.get("SLEWPKG", "1")    # which repair options (each measured in the v5 round; see the report)
+    if "g" in pkg or pkg == "1":
+        c("Repair after global routing (submission fix): v3 left 350 max-slew warnings, most on fan-out buffers that"
+          " the post-placement repair sized on estimated wires; the post-route repair sees the routed lengths.")
+        k("RUN_POST_GRT_DESIGN_REPAIR", True)
+    if "p" in pkg or pkg == "1":
+        c("Slew targets of the repair raised (submission fix): the repair estimates wires optimistically against the"
+          " extracted signoff values, so it aims at 50 % (placement) and 40 % (after global routing) below the limit.")
+        k("DESIGN_REPAIR_MAX_SLEW_PCT", 50)
+        k("GRT_DESIGN_REPAIR_MAX_SLEW_PCT", 40)
+    if "t" in pkg or pkg == "1":
+        k("RUN_POST_GRT_RESIZER_TIMING", True)
     c("Flow constraints plus: tri-state enable arcs disabled, delay-line capture flops false paths (sense.sdc).")
     k("PNR_SDC_FILE", "dir::sense.sdc")
     k("SIGNOFF_SDC_FILE", "dir::sense.sdc")
@@ -62,7 +67,9 @@ def write(path, fallback):
     k("IGNORE_DISCONNECTED_MODULES", ["sky130_fd_sc_hd__inv_1", "sky130_fd_sc_hd__inv_8"])
     c("Linter off: rings, one-gate loops and multi-driver nets are intentional.")
     k("RUN_LINTER", 0)
-    c("Steered placement (scripts/manual_place.py): thermometer rings 0, 2 and 6 interleaved, heater groups near / mid / far.")
+    c("Steered placement (scripts/manual_place.py, v5 method): ring 0 (inverter) kept where global placement puts it,"
+      " the NAND4 ring 2 and NOR4 ring 6 cells interleaved beside its cells; heater groups near / mid / far. Coordinates"
+      " from the global placement of run " + os.environ.get("GPL_RUN", "(fixed block)") + ".")
     k("MANUAL_GLOBAL_PLACEMENTS", placements(fallback))
     c("Below: the Tiny Tapeout template's fixed settings, unchanged.")
     for key, val in [("RUN_KLAYOUT_XOR", 0), ("RUN_KLAYOUT_DRC", 0), ("DESIGN_REPAIR_BUFFER_OUTPUT_PORTS", 0),

@@ -2,20 +2,27 @@
 """MANUAL_GLOBAL_PLACEMENTS for the thermometer pairs and the heater groups (LibreLane step
 Odb.ManualGlobalPlacement: the given cells are moved after global placement, then detailed placement legalises them
 to the nearest free sites).
- - Thermometer block: the cells of ring 0 (inverter), ring 2 (NAND4) and ring 6 (NOR4) interleaved in proportion
-   (v5) on a grid of 10 cells per row, so each pair shares rows and rail segments and the centroids coincide.
- - Quiet heater group 0 right above the block (near), group 1 in the middle of the tile (mid), group 2 in the far
-   corner (far); noisy group 0 right of the block (near), group 1 at the far right of the bottom edge.
-   python3 manual_place.py <phase> [noqh] > extra.json      (noqh: fallback build without quiet heaters)"""
-import json, sys
+
+v5 method (why v4 broke): the steered cells reach their targets, but the fixed block at (14, 8) lay where global
+placement had put other rings (3, 4, 7 ...); those cells stay, and detailed placement then pushed most of ring 0's
+small inv_1 cells out of the block (scripts/place_check.py: ring 0 moved 13 um on average at legalisation and 28 um
+after the hold / slew repair; ring 2 6 um).  So v5 starts from where global placement itself puts ring 0 (a compact
+cluster; global placement runs before this step and does not depend on the steering): ring 0's cells are kept at
+their global-placement positions, and the NAND4 (ring 2) and NOR4 (ring 6) cells are placed next to ring 0 cells
+spread evenly along ring 0 (interleaved, same centroid).  The heater groups are placed near (beside the cluster),
+mid and far from it; noisy group 0 near, group 1 far.
+   python3 manual_place.py <phase> [noqh] [gpl=<global placement DEF>]
+     without gpl=: the v3/v4 fixed block at (14, 8)."""
+import json, re, sys
 
 phase = int(sys.argv[1]) if len(sys.argv) > 1 else 4
 NR = 16 if phase >= 2 else 4
 NQH = 0 if "noqh" in sys.argv[2:] else (12 if phase >= 2 else 2)
 NNH = 8 if phase >= 2 else 2
+GPL = next((a[4:] for a in sys.argv[2:] if a.startswith("gpl=")), None)
 LENS = {0: 28, 2: 10, 6: 4}   # stages after the head (sp_core RLENS)
 DEPTH = {0: 0, 2: 3, 6: 4}    # cell TYPE 0 / 3 / 4: position in the else-if chain of sp_ring = nested genblk1 levels
-X0, Y0, PX, PY, PER_ROW = 14.0, 8.0, 3.2, 2.72, 10   # thermometer block origin and grid (um)
+X0, Y0, PX, PY, PER_ROW = 14.0, 8.0, 3.2, 2.72, 10   # v3/v4 fixed thermometer block origin and grid (um)
 
 
 def ring_cells(r):
@@ -23,35 +30,61 @@ def ring_cells(r):
     return [f"{p}.pk_hd"] + [f"{p}.g_st[{i}]." + "genblk1." * DEPTH[r] + "t.pk_c" for i in range(LENS[r])]
 
 
-rings = [ring_cells(r) for r in (0, 2, 6) if r < NR]
-# v5: proportional interleave (each ring's cells spread evenly over the whole block, by their fractional position
-# in the ring), so the rings' centroids coincide; v3/v4 took them one by one, which left the last rows to ring 0 alone
-seq = [name for _, name in sorted(((k + 0.5) / len(lst), name) for lst in rings for k, name in enumerate(lst))]
 pl = {}
-for k, name in enumerate(seq):
-    pl[name] = {"location": [round(X0 + PX * (k % PER_ROW), 2), round(Y0 + PY * (k // PER_ROW), 2)],
-                "orientation": "N"}
-top_y = Y0 + PY * ((len(seq) - 1) // PER_ROW + 1)
+loc = lambda x, y: {"location": [round(x, 2), round(y, 2)], "orientation": "N"}
+if GPL:
+    dt = open(GPL).read()
+    u = int(re.search(r"UNITS DISTANCE MICRONS (\d+)", dt).group(1))
+    comp = re.search(r"COMPONENTS \d+ ;(.*?)END COMPONENTS", dt, re.S).group(1)
+    pos = {m.group(1).replace("\\", ""): (int(m.group(3)) / u, int(m.group(4)) / u) for m in re.finditer(
+        r"-\s+(\S+)\s+(\S+)\s+\+\s+(?:PLACED|FIXED)\s+\(\s*(-?\d+)\s+(-?\d+)\s*\)", comp)}
+    r0 = ring_cells(0)
+    p0 = [pos[n] for n in r0]
+    # spread ring 0's cluster by SPREAD about its centroid, so that the 15 interleaved NAND4 / NOR4 cells fit in
+    # without legalisation pushing ring 0 out (run v5c, spread 1: ring 0 still moved 13 um on average)
+    SPREAD = 1.5
+    gx = sum(p[0] for p in p0) / len(p0)
+    gy = sum(p[1] for p in p0) / len(p0)
+    p0 = [(max(3.0, gx + SPREAD * (x - gx)), max(3.0, gy + SPREAD * (y - gy))) for x, y in p0]
+    for n, p in zip(r0, p0):
+        pl[n] = loc(*p)
+    for r, dx in ((2, 1.4), (6, -1.4)):
+        cells = ring_cells(r)
+        for k, n in enumerate(cells):
+            j = min(len(r0) - 1, int((k + 0.5) * len(r0) / len(cells)))
+            pl[n] = loc(max(3.0, p0[j][0] + dx), p0[j][1])
+    cx = sum(p[0] for p in p0) / len(p0)
+    cy = sum(p[1] for p in p0) / len(p0)
+    ymax = max(p[1] for p in p0)
+    # near quiet group above the cluster with room between the units (einvp_8 / einvn_8 are about 10 um wide: at
+    # the v4 pitch of 8 um they overlapped and their legalisation pushed ring 0 down by 15-20 um in run v5b)
+    qsite = {0: (max(3.0, cx - 16.0), ymax + 8.0), 1: (70.0, 50.0), 2: (118.0, 92.0)}
+    nsite = {0: (cx + 12.0, cy - 14.0), 1: (125.0, 8.0)}
+else:
+    rings = [ring_cells(r) for r in (0, 2, 6) if r < NR]
+    seq = [name for _, name in sorted(((k + 0.5) / len(lst), name) for lst in rings for k, name in enumerate(lst))]
+    for k, name in enumerate(seq):
+        pl[name] = loc(X0 + PX * (k % PER_ROW), Y0 + PY * (k // PER_ROW))
+    top_y = Y0 + PY * ((len(seq) - 1) // PER_ROW + 1)
+    qsite = {0: (X0, top_y + 2 * PY), 1: (70.0, 50.0), 2: (118.0, 92.0)}
+    nsite = {0: (X0 + PX * PER_ROW + 4.0, Y0), 1: (125.0, 8.0)}
 
 
-def group(cells, x, y, per_row=4, px=8.0):
+def group(cells, x, y, per_row=4, px=8.0, py=PY):
     for k, name in enumerate(cells):
-        pl[name] = {"location": [round(x + px * (k % per_row), 2), round(y + PY * (k // per_row), 2)],
-                    "orientation": "N"}
+        pl[name] = loc(x + px * (k % per_row), y + py * (k // per_row))
 
 
-qsite = {0: (X0, top_y + 2 * PY), 1: (70.0, 50.0), 2: (118.0, 92.0)}
 for g in range(3):
     cells = []
-    for u in range(4 * g, min(4 * g + 4, NQH)):
-        cells += [f"u_core.g_qh.u_qheat.g_u[{u}].u_qh.pk_hp", f"u_core.g_qh.u_qheat.g_u[{u}].u_qh.pk_hn"]
+    for un in range(4 * g, min(4 * g + 4, NQH)):
+        cells += [f"u_core.g_qh.u_qheat.g_u[{un}].u_qh.pk_hp", f"u_core.g_qh.u_qheat.g_u[{un}].u_qh.pk_hn"]
     if cells:
-        group(cells, *qsite[g], per_row=4, px=8.0)
-nsite = {0: (X0 + PX * PER_ROW + 4.0, Y0), 1: (125.0, 8.0)}
+        group(cells, *qsite[g], per_row=4, px=12.0 if GPL else 8.0, py=2 * PY if GPL else PY)
 for g in range(2):
     cells = []
-    for u in range(4 * g, min(4 * g + 4, NNH)):
-        cells += [f"u_core.g_nh.u_nheat.g_u[{u}].u_nh.pk_{c}" for c in ("ne", "n1", "n2")]
+    for un in range(4 * g, min(4 * g + 4, NNH)):
+        cells += [f"u_core.g_nh.u_nheat.g_u[{un}].u_nh.pk_{c}" for c in ("ne", "n1", "n2")]
     if cells:
         group(cells, *nsite[g], per_row=3, px=6.0)
 json.dump({"MANUAL_GLOBAL_PLACEMENTS": pl}, sys.stdout, indent=1)
