@@ -5,6 +5,8 @@
 //   GL       : gate-level netlist with power pins
 //   SP_PHASE : the build phase the DUT was built with (1..4); SP_PROBE: phase plus the Class C structures
 // Pin and chain map: docs/REGISTERS.md.  Prints "TB RESULT: PASS n checks" or "TB RESULT: FAIL e of n".
+// v6 (ARCHITECTURE.md section 18): no counter C (the counters are A and B), no statistics mode, 64 leaky nodes in the
+// new read map, and the GHz counter-limit probe (section 12: its sources in bypass; with SP_BEHAV also running).
 `timescale 1ns / 1ps
 `default_nettype none
 `ifndef SP_PHASE
@@ -36,13 +38,15 @@ module tb_selfcheck;
   localparam PROBE = 0;
 `endif
   localparam E_NR = (PH >= 2) ? 16 : 4;
-  localparam E_NLEAK = (PH >= 3) ? 12 : 2;
+  localparam E_NLEAK = (PH >= 3) ? 16 : 2;   // v6: 16 per variant
   localparam E_AGE = (PH >= 2), E_DL = (PH >= 2), E_LAT = (PH >= 3), E_LW = (PH >= 3);
-  localparam E_C = (PH >= 4) || PROBE;       // chaos, Galois ring, oddities, statistics mode
+  localparam E_C = (PH >= 4) || PROBE;       // chaos, Galois ring, oddities
 `ifdef SP_CHAOS_ODD
-  localparam E_CO = E_C;                     // chaotic network and oddities (v5: off unless SP_CHAOS_ODD)
+  localparam E_CO = E_C;                     // chaotic network and oddities (v5, v6: off unless SP_CHAOS_ODD)
+  localparam E_PRB = 0;                      // v6 counter-limit probe: not with SP_CHAOS_ODD (shared chain bits)
 `else
   localparam E_CO = 0;
+  localparam E_PRB = (PH >= 2);
 `endif
 `ifdef SP_NO_MULTIDRIVE
   localparam E_MD = 0;                       // fallback build: no fighting drivers, no quiet heaters
@@ -53,9 +57,10 @@ module tb_selfcheck;
   // chain fields (bit index in the 63-bit configuration word; docs/REGISTERS.md)
   localparam F_BYP = 0, F_SELA = 1, F_SELB = 6, F_DIVA = 11, F_DIVB = 14, F_RAW = 17, F_RING = 19, F_AGE = 35,
              F_QH = 39, F_NH = 42, F_LVAL = 44, F_LFLP = 45, F_LFRC = 46, F_LATV = 47, F_DLEN = 48, F_DLHI = 49,
-             F_DLFALL = 50, F_LW = 51, F_AG = 52, F_CH = 54, F_GARO = 55, F_ODD = 56;
-  // read addresses
-  localparam R_ID = 0, R_VER = 1, R_ST = 2, R_A = 3, R_B = 5, R_C = 7, R_DL = 9, R_LEAK = 12, R_LAT = 18, R_ODD = 23;
+             F_DLFALL = 50, F_LW = 51, F_AG = 52, F_CH = 54, F_GARO = 55, F_ODD = 56, F_PRB = 56;
+  // read addresses (v6 map) and the first probe source
+  localparam R_ID = 0, R_VER = 1, R_ST = 2, R_A = 3, R_B = 5, R_DL = 7, R_LEAK = 10, R_LAT = 18, R_ODD = 23;
+  localparam S_PRB = 27;
 
   integer errors = 0, checks = 0;
   task check(input [8*48-1:0] name, input [31:0] got, input [31:0] exp);
@@ -93,8 +98,8 @@ module tb_selfcheck;
       ui_in = a + 1; #15 v[15:8] = uo_out;
     end
   endtask
-  task rdall(output [15:0] a, output [15:0] b, output [15:0] c);
-    begin rd16(R_A, a); rd16(R_B, b); rd16(R_C, c); end
+  task rdall(output [15:0] a, output [15:0] b);
+    begin rd16(R_A, a); rd16(R_B, b); end
   endtask
   // leaky-node write.  Behavioural nodes keep their charge after the write; the PDK cell models have no charge
   // storage (a released node is Z), so with them the write pin stays high until the bytes have been read.
@@ -150,28 +155,14 @@ module tb_selfcheck;
   end
 `ifdef SP_BEHAV
   integer osc_a_n = 0, osc_b_n = 0;
-  always @(posedge dut.u_core.mux_a) if (uio_in[2]) osc_a_n = osc_a_n + 1;
-  always @(posedge dut.u_core.mux_b) if (uio_in[2]) osc_b_n = osc_b_n + 1;
+  always @(posedge dut.u_core.osc_a) if (uio_in[2]) osc_a_n = osc_a_n + 1;
+  always @(posedge dut.u_core.osc_b) if (uio_in[2]) osc_b_n = osc_b_n + 1;
 `endif
-
-`ifdef SP_BEHAV
-  // behavioural bit source for the statistics test, forced onto the beat flop's input
-  reg       stat_on = 1'b0;
-  reg [4:0] stat_pat = 5'b00111;
-  integer   stat_k = 0;
-  reg       stat_bit = 1'b0;
-  always @(posedge clk) begin
-    stat_k = stat_k + 1;
-    stat_bit = stat_pat[(stat_k / 2) % 5];
-  end
-  always @(stat_on) if (stat_on) force dut.u_core.beat_d = stat_bit; else release dut.u_core.beat_d;
-`endif
-
 
   reg [7:0]  r8, b0, b1, b2;
-  reg [15:0] a0, bb0, c0, a1, bb1, c1;
+  reg [15:0] a0, bb0, a1, bb1;
   reg [62:0] w;
-  integer    i, k, n, v, nb, cqv;
+  integer    i, k, n, v, nb, cqv, j, e;
   real       per;
 
   initial begin
@@ -186,15 +177,14 @@ module tb_selfcheck;
     // ------------------------------------------------------------ 1. identity and fixed pins
     $display("[%0t ns] section 1", $time / 1000);
     rd(R_ID, r8);  check("ID", r8, 8'h53);
-    rd(R_VER, r8); check("VERSION", r8, 8'h30 | PH | (E_MD ? 8'h00 : 8'h08));
+    rd(R_VER, r8); check("VERSION (v6: 0x60 + phase)", r8, 8'h60 | PH | (E_MD ? 8'h00 : 8'h08));
     for (k = 24; k < 32; k = k + 1) begin rd(k, r8); check("unused address reads 0", {k[7:0], r8}, {k[7:0], 8'h00}); end
     check("uio_oe", uio_oe, 8'hE0);
     check("uio_out unused low", uio_out[4:0], 5'h00);
     rd(R_ST, r8); check("status after reset", r8, 8'h00);
-    rdall(a0, bb0, c0);                  // counters are cleared by the reset (submission fix)
+    rdall(a0, bb0);                      // counters are cleared by the reset (submission fix)
     check("counter A 0 after reset", a0, 16'h0000);
     check("counter B 0 after reset", bb0, 16'h0000);
-    check("counter C 0 after reset", c0, 16'h0000);
 
     // ------------------------------------------------------------ 2. chain: reset state, shift in, shift out
     $display("[%0t ns] section 2", $time / 1000);
@@ -213,67 +203,68 @@ module tb_selfcheck;
     w = fld(w, F_SELA, 5, 1); w = fld(w, F_SELB, 5, 1);     // test source: board clock / 2
     w = fld(w, F_DIVA, 3, 0); w = fld(w, F_DIVB, 3, 1);     // raw A = bit 4 (/32), raw B = bit 5 (/64)
     shift_cfg(w);
-    rdall(a0, bb0, c0);
+    rdall(a0, bb0);
     div_a_rises = 0; div_b_rises = 0;
     @(posedge clk); #10 uio_in[2] = 1'b1;
     repeat (150) @(posedge clk);
     rd(R_A, r8); check("A byte reads 0 while the gate is open", r8, 8'h00);
     rd(R_B + 1, r8); check("B byte reads 0 while the gate is open", r8, 8'h00);
-    rd(R_ST, r8); check("status: gate seen", r8[1], 1'b1);
+    rd(R_ST, r8); check("status: gate seen by counter A", r8[1], 1'b1);
     repeat (149) @(posedge clk);          // the three reads above took 45 ns: one clock edge passed during them
     #10 uio_in[2] = 1'b0;
     repeat (8) @(posedge clk);
-    rdall(a1, bb1, c1);
-    check("C = 300 (pin gate, difference)", (c1 - c0) & 16'hFFFF, 300);
-    check("A = 150 (board clock / 2)", (a1 - a0) & 16'hFFFF, 150);
-    check("B = 150 (board clock / 2)", (bb1 - bb0) & 16'hFFFF, 150);
+    rdall(a1, bb1);
+    check("A = 150 (board clock / 2, gate 300 clocks)", (a1 - a0) & 16'hFFFF, 150);
+    check("B = 150 (board clock / 2, gate 300 clocks)", (bb1 - bb0) & 16'hFFFF, 150);
     check("raw A rises (bit 4)", div_a_rises, rises16(a0, a1, 4));
     check("raw B rises (bit 5)", div_b_rises, rises16(bb0, bb1, 5));
     rd(R_ST, r8); check("status: gate closed", r8[1], 1'b0);
     // a second short gate: counters are free-running (cleared only by the pin reset), differences again
-    rdall(a0, bb0, c0);
+    rdall(a0, bb0);
     gate_cycles(37);
-    rdall(a1, bb1, c1);
-    check("C = 37", (c1 - c0) & 16'hFFFF, 37);
+    rdall(a1, bb1);
     check("A = 18 or 19 (odd gate on clk/2)", ((a1 - a0) & 16'hFFFF) == 18 || ((a1 - a0) & 16'hFFFF) == 19, 1);
     check("A + B counts equal", (a1 - a0) & 16'hFFFF, (bb1 - bb0) & 16'hFFFF);
 
-    // ------------------------------------------------------------ 4. wrap: a gate longer than the rest of 2^16
+    // ------------------------------------------------------------ 4. wrap: counters A and B past 2^16
     $display("[%0t ns] section 4", $time / 1000);
-    rdall(a0, bb0, c0);
+    gate_cycles(70000);                   // to about 35,000 first, so that the next gate wraps them
+    rdall(a0, bb0);
     gate_cycles(65500);
-    rdall(a1, bb1, c1);
-    check("C wrapped (after < before)", c1 < c0, 1);
-    check("C = 65500 modulo 65536", (c1 - c0) & 16'hFFFF, 65500);
-    check("A = 32750", (a1 - a0) & 16'hFFFF, 32750);
-    check("B = 32750", (bb1 - bb0) & 16'hFFFF, 32750);
-    $display("wrap: C %0d -> %0d", c0, c1);
+    rdall(a1, bb1);
+    check("A wrapped (after < before)", a1 < a0, 1);
+    check("B wrapped (after < before)", bb1 < bb0, 1);
+    check("A = 32750 modulo 65536", (a1 - a0) & 16'hFFFF, 32750);
+    check("B = 32750 modulo 65536", (bb1 - bb0) & 16'hFFFF, 32750);
+    $display("wrap: A %0d -> %0d", a0, a1);
 
     // ------------------------------------------------------------ 5. ring bypass: every ring is a path of known count
     $display("[%0t ns] section 5", $time / 1000);
     w = fld(63'd0, F_BYP, 1, 1); w = fld(w, F_RING, 16, 16'hFFFF); w = fld(w, F_AGE, 4, 4'hF);
-    w = fld(w, F_LW, 1, 1); w = fld(w, F_ODD, 7, 7'h30); w = fld(w, F_GARO, 1, 1);
-    for (n = 2; n <= 26; n = n + 1) begin
-      // presence of source n and its expected bypass count (chaotic network: no bypass, stopped: 0)
+    w = fld(w, F_LW, 1, 1); w = fld(w, F_GARO, 1, 1);
+    if (E_CO) w = fld(w, F_ODD, 7, 7'h30); else w = fld(w, F_PRB, 4, 4'hF);    // coupled X / Y, or the four probes
+    for (n = 2; n <= 30; n = n + 1) begin
+      // presence of source n and its expected bypass count (chaotic network: no bypass, stopped: 0; probes 27-30:
+      // board clock / 2 divided by 16 = 8 in a 256-clock gate, only while enabled)
       if (n < 18) v = (n - 2 < E_NR); else if (n < 22) v = E_AGE; else if (n == 22) v = E_LW;
-      else if (n < 26) v = E_CO; else v = E_C;
-      if (v || n == 2 + E_NR) begin
+      else if (n < 26) v = E_CO; else if (n == 26) v = E_C; else v = E_PRB;
+      if (v || n == 2 + E_NR || n == S_PRB) begin
         w = fld(w, F_SELA, 5, n); w = fld(w, F_SELB, 5, n);
         shift_cfg(w);
-        rdall(a0, bb0, c0);
+        rdall(a0, bb0);
         gate_cycles(256);
-        rdall(a1, bb1, c1);
-        nb = (!v || n == 25) ? 0 : 128;
+        if (n >= S_PRB) repeat (72) @(posedge clk);   // a probe in bypass: one edge per 32 clocks; the counter stops 2 later
+        rdall(a1, bb1);
+        nb = (!v || n == 25) ? 0 : ((n >= S_PRB) ? 8 : 128);
         check("A source in bypass", {n[7:0], (a1 - a0) & 16'hFFFF}, {n[7:0], nb[15:0]});
         check("B source in bypass", {n[7:0], (bb1 - bb0) & 16'hFFFF}, {n[7:0], nb[15:0]});
       end
     end
-    w = fld(63'd0, F_BYP, 1, 1); w = fld(w, F_SELA, 5, 0); w = fld(w, F_SELB, 5, 30);   // empty sources
+    w = fld(63'd0, F_BYP, 1, 1); w = fld(w, F_SELA, 5, 0); w = fld(w, F_SELB, 5, 31);   // empty sources
     shift_cfg(w);
-    rdall(a0, bb0, c0); gate_cycles(100); rdall(a1, bb1, c1);
+    rdall(a0, bb0); gate_cycles(100); rdall(a1, bb1);
     check("A source 0 counts 0", (a1 - a0) & 16'hFFFF, 0);
-    check("B source 30 counts 0", (bb1 - bb0) & 16'hFFFF, 0);
-    check("C = 100", (c1 - c0) & 16'hFFFF, 100);
+    check("B source 31 counts 0", (bb1 - bb0) & 16'hFFFF, 0);
 
     // ------------------------------------------------------------ 6. leaky nodes: write from the pin, scan read
     $display("[%0t ns] section 6", $time / 1000);
@@ -281,15 +272,15 @@ module tb_selfcheck;
     shift_cfg(w);
     leak_write;
     for (v = 0; v < 4; v = v + 1)
-      for (k = 0; k < 12; k = k + 1) begin
-        n = 12 * v + k;
+      for (k = 0; k < 16; k = k + 1) begin
+        n = 16 * v + k;                                   // v6 map: node k of variant v = byte 10 + n / 8, bit n % 8
         ui_in = {n[2:0], 5'(R_LEAK + n / 8)}; #15
         check("leaky node 1 (byte)", {v[3:0], k[7:0], uo_out[n % 8]}, {v[3:0], k[7:0], (k < E_NLEAK) ? 1'b1 : 1'b0});
         check("leaky node 1 (raw pin)", {v[3:0], k[7:0], uio_out[7]}, {v[3:0], k[7:0], (k < E_NLEAK) ? 1'b1 : 1'b0});
       end
     w = fld(w, F_LVAL, 1, 0); shift_cfg(w);
     leak_write;
-    for (k = 0; k < 6; k = k + 1) begin rd(R_LEAK + k, r8); check("leaky bytes 0", {k[7:0], r8}, {k[7:0], 8'h00}); end
+    for (k = 0; k < 8; k = k + 1) begin rd(R_LEAK + k, r8); check("leaky bytes 0", {k[7:0], r8}, {k[7:0], 8'h00}); end
     #5 uio_in[3] = 1'b0;
 `ifdef SP_BEHAV
     // post-write modes: decay time 2 us (variant v: 2 us + 100 ns * v)
@@ -405,18 +396,20 @@ module tb_selfcheck;
     $display("[%0t ns] section 10", $time / 1000);
     w = fld(63'd0, F_RING, 16, 16'h0003); w = fld(w, F_SELA, 5, 2); w = fld(w, F_SELB, 5, 3);
     shift_cfg(w);
-    rdall(a0, bb0, c0);
+    rdall(a0, bb0);
     repeat (5) @(posedge clk);
     @(negedge clk); clk_run = 1'b0;       // board clock stopped (low)
     osc_a_n = 0; osc_b_n = 0;
     #113 uio_in[2] = 1'b1;
-    #3000 uio_in[2] = 1'b0;
-    #200 clk_run = 1'b1;
+    #1500 ui_in = R_ST;
+    #15 check("stopped clock, gate open: status bit 1 (counter A's synchroniser) = 1", uo_out[1], 1'b1);
+    #1485 uio_in[2] = 1'b0;
+    #200 check("stopped clock, gate closed: status bit 1 = 0", uo_out[1], 1'b0);
+    clk_run = 1'b1;
     repeat (10) @(posedge clk);
-    rdall(a1, bb1, c1);
+    rdall(a1, bb1);
     check("A stopped clock = ring edges in the gate", (a1 - a0) & 16'hFFFF, osc_a_n);
     check("B stopped clock = ring edges in the gate", (bb1 - bb0) & 16'hFFFF, osc_b_n);
-    check("C stopped clock = 0", (c1 - c0) & 16'hFFFF, 0);
     $display("stopped clock: A %0d B %0d (ring periods 4.000 / 4.010 ns, gate 3 us)", (a1 - a0) & 16'hFFFF, (bb1 - bb0) & 16'hFFFF);
 
     // ------------------------------------------------------------ 11. beat flop: two rings 4.000 / 4.010 ns
@@ -436,31 +429,45 @@ module tb_selfcheck;
     for (k = 0; k < 8; k = k + 1) $display("  raw rise %0d at %0.3f ns", k, raw_t[k]);
     shift_cfg(63'd0);
 
-    // ------------------------------------------------------------ 12. bit-statistics mode (15a)
-    $display("[%0t ns] section 12", $time / 1000);
-    if (E_C) begin
-      // behavioural bit source on the beat flop's input: pattern 1 1 1 0 0, each value held 2 clocks, so every
-      // sample (one per 2 clocks, at !bsrc) sees each value once: bias 3/5, one 0-to-1 transition per 5 samples.
-      // Gate of 1000 clocks = 500 samples: A = 100 transitions, B = 300 ones, C = 1000 clocks.
-      w = fld(63'd0, F_BYP, 1, 1); w = fld(w, F_SELA, 5, 0); w = fld(w, F_SELB, 5, 31); shift_cfg(w);
-      stat_on = 1'b1;
-      repeat (40) @(posedge clk);
-      rdall(a0, bb0, c0);
-      gate_cycles(1000);
-      repeat (10) @(posedge clk);
-      rdall(a1, bb1, c1);
-      check("stat: A = 100 transitions", (a1 - a0) & 16'hFFFF, 100);
-      check("stat: B = 300 ones", (bb1 - bb0) & 16'hFFFF, 300);
-      check("stat: C = 1000 clocks", (c1 - c0) & 16'hFFFF, 1000);
-      stat_pat = 5'b00001;                  // bias 1/5, one transition per 5 samples
-      repeat (20) @(posedge clk);
-      rdall(a0, bb0, c0); gate_cycles(2000); rdall(a1, bb1, c1);
-      check("stat: A = 200 transitions (1 0 0 0 0)", (a1 - a0) & 16'hFFFF, 200);
-      check("stat: B = 200 ones (1 0 0 0 0)", (bb1 - bb0) & 16'hFFFF, 200);
-      stat_on = 1'b0;
+    // ------------------------------------------------------------ 12a. counter-limit probe running (v6)
+    $display("[%0t ns] section 12a", $time / 1000);
+    if (E_PRB) begin
+      // behavioural ring periods 300, 500, 700, 900 ps, / 16: probe k alone running counts about
+      // 16000 ns / (16 * period) in a 400-clock gate on its own code; the other probe codes count 0
+      for (k = 0; k < 4; k = k + 1) begin
+        e = 16000000 / (16 * (300 + 200 * k));
+        for (j = 0; j < 4; j = j + 1) begin
+          w = fld(63'd0, F_PRB, 4, 1 << k); w = fld(w, F_SELA, 5, S_PRB + j); w = fld(w, F_SELB, 5, 1);
+          shift_cfg(w);
+          rdall(a0, bb0); gate_cycles(400); rdall(a1, bb1);
+          if (j == k) check("probe running alone: its code counts its ring / 16 (+- 2)",
+                            {k[3:0], j[3:0], ((a1 - a0) & 16'hFFFF) >= e - 2 && ((a1 - a0) & 16'hFFFF) <= e + 2},
+                            {k[3:0], j[3:0], 1'b1});
+          else check("probe running alone: other probe codes count 0", {k[3:0], j[3:0], (a1 - a0) & 16'hFFFF},
+                     {k[3:0], j[3:0], 16'd0});
+          check("probe running: B on the board clock / 2 exact", (bb1 - bb0) & 16'hFFFF, 200);
+        end
+      end
       shift_cfg(63'd0);
     end
 `endif
+
+    // ------------------------------------------------------------ 12. counter-limit probe in bypass (v6, every level)
+    $display("[%0t ns] section 12", $time / 1000);
+    // with BYP = 1 a probe passes the board clock / 2 only while its own enable is on: probe k alone enabled, source
+    // 27 + k counts 512 / 32 = 16 in a 512-clock gate, the other probe sources 0
+    for (k = 0; k < 4; k = k + 1)
+      for (j = 0; j < 4; j = j + 2) begin
+        w = fld(63'd0, F_BYP, 1, 1); w = fld(w, F_PRB, 4, 1 << k);
+        w = fld(w, F_SELA, 5, S_PRB + j); w = fld(w, F_SELB, 5, S_PRB + j + 1);
+        shift_cfg(w);
+        rdall(a0, bb0); gate_cycles(512); repeat (72) @(posedge clk); rdall(a1, bb1);
+        check("probe alone enabled, bypass: A source 27 + j", {k[3:0], j[3:0], (a1 - a0) & 16'hFFFF},
+              {k[3:0], j[3:0], (E_PRB && j == k) ? 16'd16 : 16'd0});
+        check("probe alone enabled, bypass: B source 28 + j", {k[3:0], j[3:0], (bb1 - bb0) & 16'hFFFF},
+              {k[3:0], j[3:0], (E_PRB && j + 1 == k) ? 16'd16 : 16'd0});
+      end
+    shift_cfg(63'd0);
 
     if (errors == 0) $display("TB RESULT: PASS %0d checks (phase %0d%0s)", checks, PH, PROBE ? " probe" : "");
     else $display("TB RESULT: FAIL %0d of %0d checks (phase %0d%0s)", errors, checks, PH, PROBE ? " probe" : "");

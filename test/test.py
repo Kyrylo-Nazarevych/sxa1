@@ -14,6 +14,10 @@
 # gate level is named in the log ("SKIPPED at gate level: ...") and the tests that need running structures are
 # reported as skipped in results.xml.  CELLS=yes (local only) runs the RTL with the same cell models: it behaves as
 # the gate level and is used for the fault-injection runs.
+# v6 (ARCHITECTURE.md section 18): counter C and the bit-statistics mode are gone (their tests replaced by
+# test_status_gate and the counter tests on A and B), 64 leaky nodes in the new read map (test_leaky_nodes reads each
+# with a distinct value), and the GHz counter-limit probe (test_probe_bypass, test_probe_sources,
+# test_probe_dividers, probe entries in the enable map and the reset tests).
 import os
 import re
 
@@ -31,10 +35,14 @@ CLK_NS = 40           # 25 MHz in the test (the design is timed for 33 ns); the 
 F_BYP, F_SELA, F_SELB, F_DIVA, F_DIVB, F_RAW, F_RING, F_AGE = 0, 1, 6, 11, 14, 17, 19, 35
 F_QH, F_NH, F_LVAL, F_LFLP, F_LFRC, F_LATV, F_DLEN, F_DLHI = 39, 42, 44, 45, 46, 47, 48, 49
 F_DLFALL, F_LW, F_AG, F_CH, F_GARO, F_ODD = 50, 51, 52, 54, 55, 56
-# read addresses
-R_ID, R_VER, R_ST, R_A, R_B, R_C, R_DL, R_LEAK, R_LAT, R_ODD = 0, 1, 2, 3, 5, 7, 9, 12, 18, 23
+F_PRB = 56            # v6: probe k (3 + 2k stages) enable = bit 56 + k (the oddities' bits; SP_CHAOS_ODD builds no probe)
+# read addresses (v6 map)
+R_ID, R_VER, R_ST, R_A, R_B, R_DL, R_LEAK, R_LAT, R_ODD = 0, 1, 2, 3, 5, 7, 10, 18, 23
+S_PRB = 27            # counter sources 27-30: probes 0-3 (/ 16); 31: none
 PHASE = 4             # the submitted design (src/config.json); the self-checking testbench covers phases 1-3
-NLEAK = 12
+VER_BASE = 0x60       # v6 (v5: 0x30)
+NLEAK = 16
+PRB_PER = [300 + 200 * k for k in range(4)]   # behavioural ring periods of the probes (ps), sp_probes
 
 
 def fld(w, pos, width, v):
@@ -132,15 +140,18 @@ class Host:
         return None if lo is None or hi is None else lo | (hi << 8)
 
     async def rdall(self):
-        return await self.rd16(R_A), await self.rd16(R_B), await self.rd16(R_C)
+        """Counters A and B (v6: no counter C; the host times the gate itself)."""
+        return await self.rd16(R_A), await self.rd16(R_B)
 
-    async def gate_cycles(self, n):
+    async def gate_cycles(self, n, settle=8):
+        """Gate of n clocks, then settle clocks: each counter stops two edges of its own source after the gate
+        falls, so a slow source needs more (a probe in bypass, one edge per 32 clocks: 80)."""
         await RisingEdge(self.dut.clk)
         await Timer(10, unit="ns")
         self.set_uio(2, 1)
         await Timer(n * CLK_NS, unit="ns")   # n clock edges later, at the same phase (no Python work per edge)
         self.set_uio(2, 0)
-        await ClockCycles(self.dut.clk, 8)
+        await ClockCycles(self.dut.clk, settle)
 
     async def leak_write(self):
         """Leaky-node write from the pin.  At gate level the cell models hold no charge (a released node is
@@ -201,18 +212,17 @@ async def test_identity(dut):
     c = Chk(dut, "identity")
     md = await md_present(h)
     c.eq("ID", await h.rd(R_ID), 0x53)
-    c.eq("VERSION", await h.rd(R_VER), 0x30 | PHASE | (0 if md else 0x08))
+    c.eq("VERSION (v6: 0x60 + phase)", await h.rd(R_VER), VER_BASE | PHASE | (0 if md else 0x08))
     for k in range(24, 32):
         c.eq(f"unused address {k} reads 0", await h.rd(k), 0)
     c.eq("uio_oe", v(dut.uio_oe), 0xE0)
     uo = v(dut.uio_out)
     c.eq("uio_out unused low", None if uo is None else uo & 0x1F, 0)
     c.eq("status after reset", await h.rd(R_ST), 0)
-    a, b, cc = await h.rdall()
+    a, b = await h.rdall()
     c.eq("counter A 0 after reset", a, 0)
     c.eq("counter B 0 after reset", b, 0)
-    c.eq("counter C 0 after reset", cc, 0)
-    dut._log.info(f"identity 0x53, version {0x30 | PHASE | (0 if md else 8):#04x} "
+    dut._log.info(f"identity 0x53, version {VER_BASE | PHASE | (0 if md else 8):#04x} "
                   f"({'full build' if md else 'fallback build without two-driver nets'})")
     c.done()
 
@@ -236,7 +246,8 @@ async def test_chain(dut):
 
 @cocotb.test()
 async def test_counters(dut):
-    """Counters A and B on the board clock / 2, counter C on the board clock, gate from the pin; divided outputs."""
+    """Counters A and B on the board clock / 2, gate from the pin; divided outputs; status bit 1 (the gate as counter
+    A sees it) while the gate is open and after it closed."""
     h, _ = await start(dut)
     c = Chk(dut, "counters")
     w = fld(0, F_BYP, 1, 1)
@@ -245,7 +256,7 @@ async def test_counters(dut):
     w = fld(w, F_DIVA, 3, 0)
     w = fld(w, F_DIVB, 3, 1)       # DIV_A pin = bit 4 (/32), DIV_B pin = bit 5 (/64)
     await h.shift_cfg(w)
-    a0, b0, c0 = await h.rdall()
+    a0, b0 = await h.rdall()
     rises = [0, 0]
 
     async def count_rises(i, sig):
@@ -268,19 +279,17 @@ async def test_counters(dut):
     await ClockCycles(dut.clk, 8)
     for m in mons:
         m.cancel()
-    a1, b1, c1 = await h.rdall()
-    c.eq("C = 300 (pin gate, difference)", (c1 - c0) & 0xFFFF, 300)
-    c.eq("A = 150 (board clock / 2)", (a1 - a0) & 0xFFFF, 150)
-    c.eq("B = 150 (board clock / 2)", (b1 - b0) & 0xFFFF, 150)
+    a1, b1 = await h.rdall()
+    c.eq("A = 150 (board clock / 2, gate 300 clocks)", (a1 - a0) & 0xFFFF, 150)
+    c.eq("B = 150 (board clock / 2, gate 300 clocks)", (b1 - b0) & 0xFFFF, 150)
     c.eq("DIV_A rises (bit 4)", rises[0], rises16(a0, a1, 4))
     c.eq("DIV_B rises (bit 5)", rises[1], rises16(b0, b1, 5))
     st = await h.rd(R_ST)
     c.eq("status: gate closed", None if st is None else (st >> 1) & 1, 0)
-    a0, b0, c0 = await h.rdall()
+    a0, b0 = await h.rdall()
     await h.gate_cycles(37)
-    a1, b1, c1 = await h.rdall()
-    c.eq("C = 37", (c1 - c0) & 0xFFFF, 37)
-    c.true("A = 18 or 19 (odd gate on clk/2)", ((a1 - a0) & 0xFFFF) in (18, 19))
+    a1, b1 = await h.rdall()
+    c.true("A = 18 or 19 (odd gate of 37 clocks on clk/2)", ((a1 - a0) & 0xFFFF) in (18, 19))
     c.eq("A and B counts equal", (a1 - a0) & 0xFFFF, (b1 - b0) & 0xFFFF)
     dut._log.info(f"gate 300 clocks: A {(a1 - a0) & 0xFFFF} B {(b1 - b0) & 0xFFFF}; DIV rises {rises}")
     c.done()
@@ -288,20 +297,20 @@ async def test_counters(dut):
 
 @cocotb.test(skip=os.environ.get("SKIP_WRAP", "") == "1")     # SKIP_WRAP: local fault-injection runs only
 async def test_counter_wrap(dut):
-    """A gate longer than the rest of 2^16: differences modulo 65,536."""
+    """A count past 2^16: counters A and B on the board clock / 2 wrap, differences modulo 65,536 (v6: on A and B;
+    v5 used counter C)."""
     h, _ = await start(dut)
     c = Chk(dut, "wrap")
     w = fld(fld(fld(0, F_BYP, 1, 1), F_SELA, 5, 1), F_SELB, 5, 1)
     await h.shift_cfg(w)
-    a0, b0, c0 = await h.rdall()
-    await h.gate_cycles(300)                 # move C off 0 first, so that the long gate wraps it
-    a0, b0, c0 = await h.rdall()
+    await h.gate_cycles(70000)               # A and B to 35,000 first, so that the next gate wraps them
+    a0, b0 = await h.rdall()
     await h.gate_cycles(65500)
-    a1, b1, c1 = await h.rdall()
-    c.true("C wrapped (after < before)", c1 < c0, f"C {c0} -> {c1}")
-    c.eq("C = 65500 modulo 65536", (c1 - c0) & 0xFFFF, 65500)
-    c.eq("A = 32750", (a1 - a0) & 0xFFFF, 32750)
-    c.eq("B = 32750", (b1 - b0) & 0xFFFF, 32750)
+    a1, b1 = await h.rdall()
+    c.true("A wrapped (after < before)", None not in (a0, a1) and a1 < a0, f"A {a0} -> {a1}")
+    c.true("B wrapped (after < before)", None not in (b0, b1) and b1 < b0, f"B {b0} -> {b1}")
+    c.eq("A = 32750 modulo 65536", None if None in (a0, a1) else (a1 - a0) & 0xFFFF, 32750)
+    c.eq("B = 32750 modulo 65536", None if None in (b0, b1) else (b1 - b0) & 0xFFFF, 32750)
     c.done()
 
 
@@ -315,40 +324,62 @@ async def test_ring_bypass(dut):
     w = fld(w, F_RING, 16, 0xFFFF)
     w = fld(w, F_AGE, 4, 0xF)
     w = fld(w, F_LW, 1, 1)
-    w = fld(w, F_ODD, 7, 0x30)              # coupled rings X and Y enabled, coupling off
+    w = fld(w, F_ODD, 7, 0x30) if co else fld(w, F_PRB, 4, 0xF)   # coupled rings X and Y / the four probes
     w = fld(w, F_GARO, 1, 1)
-    for n in range(2, 27):
+    for n in range(2, 31):
         w = fld(fld(w, F_SELA, 5, n), F_SELB, 5, n)
         await h.shift_cfg(w)
-        a0, b0, _ = await h.rdall()
-        await h.gate_cycles(256)
-        a1, b1, _ = await h.rdall()
-        nb = 0 if n == 25 or (n in (23, 24) and not co) else 128   # 25: chaos (no bypass); 23, 24: coupled pair
+        a0, b0 = await h.rdall()
+        await h.gate_cycles(256, settle=80 if n >= S_PRB else 8)
+        a1, b1 = await h.rdall()
+        # 25: chaos (no bypass); 23, 24: coupled pair (absent in v5 / v6); 27-30: probes (/ 16: 256 / 2 / 16 = 8;
+        # absent with SP_CHAOS_ODD)
+        if n == 25 or (n in (23, 24) and not co) or (n >= S_PRB and co):
+            nb = 0
+        elif n >= S_PRB:
+            nb = 8
+        else:
+            nb = 128
         c.eq(f"A source {n} in bypass", (a1 - a0) & 0xFFFF, nb)
         c.eq(f"B source {n} in bypass", (b1 - b0) & 0xFFFF, nb)
-    w = fld(fld(fld(0, F_BYP, 1, 1), F_SELA, 5, 0), F_SELB, 5, 30)
+    w = fld(fld(fld(0, F_BYP, 1, 1), F_SELA, 5, 0), F_SELB, 5, 31)
     await h.shift_cfg(w)
-    a0, b0, c0 = await h.rdall()
+    a0, b0 = await h.rdall()
     await h.gate_cycles(100)
-    a1, b1, c1 = await h.rdall()
+    a1, b1 = await h.rdall()
     c.eq("A source 0 counts 0", (a1 - a0) & 0xFFFF, 0)
-    c.eq("B source 30 counts 0", (b1 - b0) & 0xFFFF, 0)
-    c.eq("C = 100", (c1 - c0) & 0xFFFF, 100)
+    c.eq("B source 31 counts 0 (v6: none; v5 statistics mode)", (b1 - b0) & 0xFFFF, 0)
     c.done()
+
+
+async def leak_read_all(dut):
+    """The 64 leaky nodes through the read map (v6: node k of variant v = bit n % 8 of byte 10 + n / 8, n = 16 v + k),
+    as a 64-bit word; None if a byte is unknown."""
+    word = 0
+    for k in range(8):
+        dut.ui_in.value = R_LEAK + k
+        await Timer(15, unit="ns")
+        b = v(dut.uo_out)
+        if b is None:
+            return None
+        word |= b << (8 * k)
+    return word
 
 
 @cocotb.test()
 async def test_leaky_nodes(dut):
-    """Leaky nodes: write 1 and 0 from the pin, read every node through the bytes and the raw pin; in RTL also the
-    two post-write modes (FLIP 0 holds, FLIP 1 drifts to a flip after the decay time)."""
+    """Leaky nodes (v6: 64, 16 per variant): write 1 and 0 from the pin, read every node through the bytes and the
+    raw pin; then every node with a distinct value (each node's 6-bit index, one bit per pattern, set on the nodes by
+    the testbench) through the new read map, so a swapped, duplicated or missing node shows; in RTL also the two
+    post-write modes (FLIP 0 holds, FLIP 1 drifts to a flip after the decay time)."""
     h, _ = await start(dut)
     c = Chk(dut, "leaky nodes")
     w = fld(fld(0, F_BYP, 1, 1), F_LVAL, 1, 1)
     await h.shift_cfg(w)
     await h.leak_write()
     for var in range(4):
-        for k in range(12):
-            n = 12 * var + k
+        for k in range(NLEAK):
+            n = NLEAK * var + k
             dut.ui_in.value = ((n % 8) << 5) | (R_LEAK + n // 8)
             await Timer(15, unit="ns")
             b = v(dut.uo_out)
@@ -358,10 +389,37 @@ async def test_leaky_nodes(dut):
     w = fld(w, F_LVAL, 1, 0)
     await h.shift_cfg(w)
     await h.leak_write()
-    for k in range(6):
-        c.eq(f"leaky byte {k} = 0", await h.rd(R_LEAK + k), 0)
+    for k in range(8):
+        c.eq(f"leaky byte {k} (address {R_LEAK + k}) = 0", await h.rd(R_LEAK + k), 0)
     await Timer(5, unit="ns")
     h.set_uio(3, 0)
+    # distinct values: pattern j puts bit j of each node's index n on node n (and its complement), so the six
+    # patterns together give every node its own 6-bit code; the code read at each position must be that position
+    await ClockCycles(dut.clk, 2)
+    codes = [0] * 64
+    for j in range(6):
+        for inv in (0, 1):
+            pat = sum((((n >> j) & 1) ^ inv) << n for n in range(64))
+            dut.leak_pat.value = pat
+            dut.leak_frc.value = 1
+            await Timer(20, unit="ns")
+            got = await leak_read_all(dut)
+            c.eq(f"leaky read map, pattern {j}{' inverted' if inv else ''}", None if got is None else hex(got), hex(pat))
+            if got is not None and not inv:
+                for n in range(64):
+                    codes[n] |= ((got >> n) & 1) << j
+            if j == 0 and not inv:   # the raw pin too, for every node
+                bad = []
+                for n in range(64):
+                    dut.ui_in.value = ((n % 8) << 5) | (R_LEAK + n // 8)
+                    await Timer(15, unit="ns")
+                    r = v(dut.uio_out)
+                    if r is None or (r >> 7) != (n & 1):
+                        bad.append(n)
+                c.eq("leaky read map through the raw pin (pattern 0): nodes wrong", bad, [])
+            dut.leak_frc.value = 0
+            await Timer(20, unit="ns")
+    c.eq("leaky read map: node at position n carries code n (all 64 distinct)", codes, list(range(64)))
     if STRUCT:
         c.skip("leaky nodes hold their value after the write", "the cell models hold no charge")
         c.skip("FLIP 0: node holds 1 / FLIP 1: node flips after the decay time", "no leakage in the cell models")
@@ -583,7 +641,7 @@ async def test_stopped_clock(dut):
     c = Chk(dut, "stopped clock")
     w = fld(fld(fld(0, F_RING, 16, 0x0003), F_SELA, 5, 2), F_SELB, 5, 3)
     await h.shift_cfg(w)
-    a0, b0, c0 = await h.rdall()
+    a0, b0 = await h.rdall()
     await ClockCycles(dut.clk, 5)
     await FallingEdge(dut.clk)
     clock.stop()
@@ -591,17 +649,24 @@ async def test_stopped_clock(dut):
     oa0, ob0 = int(dut.osc_a_n.value), int(dut.osc_b_n.value)
     await Timer(113, unit="ns")
     h.set_uio(2, 1)
-    await Timer(3000, unit="ns")
+    await Timer(1500, unit="ns")
+    dut.ui_in.value = R_ST
+    await Timer(15, unit="ns")
+    st = v(dut.uo_out)
+    c.eq("clock stopped, gate open: status bit 1 = 1 (counter A's synchroniser runs on its ring)",
+         None if st is None else (st >> 1) & 1, 1)
+    await Timer(1485, unit="ns")
     h.set_uio(2, 0)
     await Timer(200, unit="ns")
+    st = v(dut.uo_out)
+    c.eq("clock stopped, gate closed: status bit 1 = 0 (counter A has stopped)", None if st is None else (st >> 1) & 1, 0)
     na, nb = int(dut.osc_a_n.value) - oa0, int(dut.osc_b_n.value) - ob0
     clock2 = Clock(dut.clk, CLK_NS, unit="ns", impl="gpi")
     clock2.start(start_high=False)
     await ClockCycles(dut.clk, 10)
-    a1, b1, c1 = await h.rdall()
+    a1, b1 = await h.rdall()
     c.eq("A with the clock stopped = ring edges in the gate", (a1 - a0) & 0xFFFF, na)
     c.eq("B with the clock stopped = ring edges in the gate", (b1 - b0) & 0xFFFF, nb)
-    c.eq("C with the clock stopped = 0", (c1 - c0) & 0xFFFF, 0)
     dut._log.info(f"stopped clock: A {(a1 - a0) & 0xFFFF} B {(b1 - b0) & 0xFFFF} (ring periods 4.000 / 4.010 ns, gate 3 us)")
     c.done()
 
@@ -635,41 +700,13 @@ async def test_beat(dut):
     c.done()
 
 
-@cocotb.test(skip=STRUCT)
-async def test_statistics(dut):
-    """RTL only (behavioural bit source forced onto the beat flop): bit-statistics mode (section 15a)."""
-    h, _ = await start(dut)
-    c = Chk(dut, "statistics")
-    # pattern 1 1 1 0 0, each value held 2 clocks: bias 3/5, one 0-to-1 transition per 5 samples (one sample per
-    # 2 clocks).  Gate of 1000 clocks = 500 samples: A = 100 transitions, B = 300 ones, C = 1000 clocks.
-    w = fld(fld(fld(0, F_BYP, 1, 1), F_SELA, 5, 0), F_SELB, 5, 31)
-    await h.shift_cfg(w)
-    dut.stat_pat.value = 0b00111
-    dut.stat_on.value = 1
-    await ClockCycles(dut.clk, 40)
-    a0, b0, c0 = await h.rdall()
-    await h.gate_cycles(1000)
-    await ClockCycles(dut.clk, 10)
-    a1, b1, c1 = await h.rdall()
-    c.eq("stat: A = 100 transitions", (a1 - a0) & 0xFFFF, 100)
-    c.eq("stat: B = 300 ones", (b1 - b0) & 0xFFFF, 300)
-    c.eq("stat: C = 1000 clocks", (c1 - c0) & 0xFFFF, 1000)
-    dut.stat_pat.value = 0b00001           # bias 1/5, one transition per 5 samples
-    await ClockCycles(dut.clk, 20)
-    a0, b0, c0 = await h.rdall()
-    await h.gate_cycles(2000)
-    a1, b1, c1 = await h.rdall()
-    c.eq("stat: A = 200 transitions (1 0 0 0 0)", (a1 - a0) & 0xFFFF, 200)
-    c.eq("stat: B = 200 ones (1 0 0 0 0)", (b1 - b0) & 0xFFFF, 200)
-    dut.stat_on.value = 0
-    c.done()
-
-
 PROBES = (["quiet heater %d" % u for u in range(12)] + ["noisy heater %d" % u for u in range(8)]
           + ["fighting drivers", "ring-pair coupling", "threshold-biased inverter", "chaotic network"]
           + ["ring %d" % r for r in range(16)] + ["ageing ring %d" % r for r in range(4)]
-          + ["long-wire victim ring", "coupled ring X", "coupled ring Y", "Galois ring"])
+          + ["long-wire victim ring", "coupled ring X", "coupled ring Y", "Galois ring"]
+          + ["probe %d (%d stages)" % (k, 3 + 2 * k) for k in range(4)])
 P_CHAIN = set(range(12)) | {20, 21}           # enabled straight from the chain, not stopped by BYP
+PRB_BITS = (48, 49, 50, 51)                   # v6: the four probe rings in tb.v p_on / p_en
 
 
 def on_list(x):
@@ -715,9 +752,11 @@ async def test_reset_state(dut):
     c.eq(f"reset asserted: chain output (bit 62, an asynchronously reset bit) reads 0 (status byte {st})", st[-1], "0")
     x = v(dut.p_on)
     c.eq("reset asserted, chain still full: every structure off", x, 0)
+    c.eq("reset asserted, chain still full: the four probe rings off", None if x is None else (x >> 48) & 0xF, 0)
     if x:
         dut._log.error(f"on during reset: {on_list(x)}")
     bad = 0
+    prb_q = []
     for k in range(70):
         await FallingEdge(dut.clk)
         await Timer(8, unit="ns")
@@ -732,7 +771,15 @@ async def test_reset_state(dut):
         if v(dut.p_bsrc) != 0:
             bad += 1
             dut._log.error(f"clock {k} of the reset: ring bypass source not static")
+        if not STRUCT and not co:
+            prb_q.append(tuple(int(dut.user_project.u_core.g_prb.u_prb.g_p[p].u_p.dq.value) for p in range(4)))
     c.eq("every clock of a 70-clock reset: every structure off and the bypass source static", bad, 0)
+    if not STRUCT and not co:
+        c.eq("RTL: the probe dividers held at 0 during the reset", sorted(set(prb_q)), [(0, 0, 0, 0)])
+    elif GATES and not co:
+        # p_handq: clock gate, 24 delay-line capture flops, then the 16 probe divider flops in the low bits
+        c.eq("gate level: the 16 probe divider flops read 0 during the reset (tb.p_handq)", str(dut.p_handq.value)[-16:],
+             "0" * 16)
     await RisingEdge(dut.clk)
     await Timer(5, unit="ns")
     dut.rst_n.value = 1
@@ -777,9 +824,11 @@ async def test_flops_known(dut):
 SRC_PER = {2 + r: p for r, p in enumerate([4000, 4010, 5000, 3800, 4200, 4800, 5500, 6000, 7000, 4100, 4500, 4300,
                                            8000, 9000, 3300, 2500])}
 SRC_PER.update({18: 4600, 19: 4610, 20: 4620, 21: 4630, 22: 3100, 23: 2900, 24: 3000})
+SRC_PER.update({S_PRB + k: 16 * PRB_PER[k] for k in range(4)})   # v6: probes, ring period x 16 (divider)
 SRC_EN = {2 + r: F_RING + r for r in range(16)}
 SRC_EN.update({18 + r: F_AGE + r for r in range(4)})
 SRC_EN.update({22: F_LW, 23: F_ODD + 4, 24: F_ODD + 5, 25: F_CH, 26: F_GARO})
+SRC_EN.update({S_PRB + k: F_PRB + k for k in range(4)})
 ALL_EN = 0
 for _b in SRC_EN.values():
     ALL_EN |= 1 << _b
@@ -794,16 +843,16 @@ async def test_ring_sources(dut):
     c = Chk(dut, "ring sources")
     co = await co_present(h)
     T = 400 * CLK_NS
-    for n in range(2, 27):
+    for n in range(2, 31):
         for on in (1, 0):
             w = ALL_EN if on else ALL_EN & ~(1 << SRC_EN[n])
             w = fld(fld(w, F_SELA, 5, n), F_SELB, 5, n)
             await h.shift_cfg(w)
-            a0, b0, _ = await h.rdall()
+            a0, b0 = await h.rdall()
             await h.gate_cycles(400)
-            a1, b1, _ = await h.rdall()
+            a1, b1 = await h.rdall()
             na, nb = (a1 - a0) & 0xFFFF, (b1 - b0) & 0xFFFF
-            if n in (23, 24, 25) and not co:
+            if (n in (23, 24, 25) and not co) or (n >= S_PRB and co):
                 c.eq(f"source {n} (block not built in) counts 0", (na, nb), (0, 0))
             elif not on:
                 c.eq(f"source {n} with its enable off counts 0 (A)", na, 0)
@@ -823,8 +872,10 @@ EN_PROBE = {F_RING + r: 24 + r for r in range(16)}
 EN_PROBE.update({F_AGE + r: 40 + r for r in range(4)})
 EN_PROBE.update({F_QH + g: [4 * g + u for u in range(4)] for g in range(3)})
 EN_PROBE.update({F_NH + g: [12 + 4 * g + u for u in range(4)] for g in range(2)})
-EN_PROBE.update({F_LW: 44, F_CH: 23, F_GARO: 47, F_ODD: 20, F_ODD + 3: 22, F_ODD + 4: 45, F_ODD + 5: 46,
-                 F_ODD + 6: 21})
+EN_PROBE.update({F_LW: 44, F_CH: 23, F_GARO: 47, F_ODD + 4: 45, F_ODD + 5: 46, F_ODD + 6: 21})
+# bits 56-59: v6 probe enables (probe rings 48-51); with SP_CHAOS_ODD the oddities' fen (56) and ten (59) instead
+EN_PROBE_CO = {F_ODD: 20, F_ODD + 3: 22}
+EN_PROBE_PRB = {F_PRB + k: 48 + k for k in range(4)}
 
 
 CO_BITS = (20, 21, 22, 23, 45, 46)            # fighting drivers, coupling, threshold inverter, chaos, rings X / Y
@@ -833,7 +884,7 @@ CO_BITS = (20, 21, 22, 23, 45, 46)            # fighting drivers, coupling, thre
 def probe_mask(bits, md=True, co=True):
     m = 0
     for b in (bits if isinstance(bits, list) else [bits]):
-        if (md or not (b < 12 or b in (20, 21))) and (co or b not in CO_BITS):
+        if (md or not (b < 12 or b in (20, 21))) and (co or b not in CO_BITS) and (not co or b not in PRB_BITS):
             m |= 1 << b
     return m
 
@@ -855,16 +906,18 @@ async def test_enable_map(dut):
         # where they reach the cells (p_en); the bypass-gated ones are only checked in RTL
         c.skip("noisy heater, chaotic network and threshold inverter enable map",
                "their enable is gated by the bypass, and without it their loop would run with zero delay")
-    for bit in sorted(EN_PROBE):
+    emap = dict(EN_PROBE)
+    emap.update(EN_PROBE_CO if co else EN_PROBE_PRB)   # bits 56-59: probe enables (v6) or oddities (SP_CHAOS_ODD)
+    for bit in sorted(emap):
         if STRUCT:
             await h.shift_cfg((1 << bit) | 1)    # BYP = 1, only this enable
             await Timer(20, unit="ns")
-            exp = probe_mask(EN_PROBE[bit], md, co) & ~sum(1 << b for b in BYPG)
+            exp = probe_mask(emap[bit], md, co) & ~sum(1 << b for b in BYPG)
             x = v(dut.p_en)
         else:
             await h.shift_cfg(1 << bit)          # BYP = 0, only this enable: the structure runs
             await Timer(20, unit="ns")
-            exp = probe_mask(EN_PROBE[bit], md, co)
+            exp = probe_mask(emap[bit], md, co)
             x = v(dut.p_on)
         c.eq(f"chain bit {bit} alone: structures on", None if x is None else on_list(x), on_list(exp))
     allw = (ALL_EN | sum(1 << (F_QH + g) for g in range(3)) | sum(1 << (F_NH + g) for g in range(2))
@@ -889,7 +942,7 @@ async def test_dividers(dut):
     w = fld(fld(fld(0, F_BYP, 1, 1), F_SELA, 5, 1), F_SELB, 5, 1)
     await h.shift_cfg(w)
     await h.gate_cycles(2 * 0x0D20)
-    a, b, _ = await h.rdall()
+    a, b = await h.rdall()
     c.eq("A = 0x0D20", a, 0x0D20)
     c.eq("B = 0x0D20", b, 0x0D20)
     for d in range(8):
@@ -901,25 +954,183 @@ async def test_dividers(dut):
     c.done()
 
 
+async def gate_count(h, n, sel_a, sel_b, w):
+    """Shift w with the two sources set, gate n clocks; the counts of A and B (None if unknown).  80 clocks after the
+    gate: a probe in bypass has one edge per 32 clocks, and a counter stops two of its source edges after the gate."""
+    await h.shift_cfg(fld(fld(w, F_SELA, 5, sel_a), F_SELB, 5, sel_b))
+    a0, b0 = await h.rdall()
+    await h.gate_cycles(n, settle=80)
+    a1, b1 = await h.rdall()
+    return (None if None in (a0, a1) else (a1 - a0) & 0xFFFF), (None if None in (b0, b1) else (b1 - b0) & 0xFFFF)
+
+
+async def probe_counts(h, n, w):
+    """Counts of the four probe sources 27-30 over gates of n clocks (two gates: 27 / 28 on A / B, then 29 / 30)."""
+    out = []
+    for sa, sb in ((S_PRB, S_PRB + 1), (S_PRB + 2, S_PRB + 3)):
+        out += list(await gate_count(h, n, sa, sb, w))
+    return out
+
+
 @cocotb.test()
-async def test_gate_sync(dut):
-    """The gate synchroniser: counter C starts two clocks after the gate pin rises and stops two clocks after it
-    falls (C can be read while the gate is open)."""
+async def test_probe_bypass(dut):
+    """Counter-limit probe in bypass, every level: with BYP = 1 a probe's ring is a delay line driven by the board
+    clock / 2 only while its own enable is on, so with probe k alone enabled only source 27 + k counts (gate / 32:
+    board clock / 2, divider / 16) and the other three probe sources count 0.  Each probe is so identified by its
+    enable bit, its multiplexer code and its divider length; then all four together and none."""
     h, _ = await start(dut)
-    c = Chk(dut, "gate synchroniser")
+    c = Chk(dut, "probe bypass")
+    co = await co_present(h)
+    G = 512
+    for k in range(4):
+        got = await probe_counts(h, G, fld(fld(0, F_BYP, 1, 1), F_PRB, 4, 1 << k))
+        exp = [0] * 4 if co else [G // 32 if j == k else 0 for j in range(4)]
+        c.eq(f"probe {k} ({3 + 2 * k} stages) alone enabled, bypass: counts of sources 27-30", got, exp)
+    got = await probe_counts(h, G, fld(fld(0, F_BYP, 1, 1), F_PRB, 4, 0xF))
+    c.eq("all four probes enabled, bypass: counts of sources 27-30", got, [0 if co else G // 32] * 4)
+    got = await probe_counts(h, G, fld(0, F_BYP, 1, 1))
+    c.eq("no probe enabled, bypass: counts of sources 27-30", got, [0] * 4)
+    c.done()
+
+
+@cocotb.test(skip=STRUCT)
+async def test_probe_sources(dut):
+    """RTL only (running rings): each probe running alone (BYP = 0) gives its own count on its own code (behavioural
+    ring periods 300 / 500 / 700 / 900 ps, divided by 16) while the other probe codes count 0; with all four running,
+    counter B on the board clock / 2 still counts exactly (the rest of the read-out does not depend on them)."""
+    h, _ = await start(dut)
+    c = Chk(dut, "probe sources")
+    co = await co_present(h)
+    T = 400
+    e = [round(T * CLK_NS * 1000 / (16 * PRB_PER[k])) for k in range(4)]
+    for k in range(4):
+        got = await probe_counts(h, T, fld(0, F_PRB, 4, 1 << k))
+        if co:
+            c.eq(f"probe {k}: absent with SP_CHAOS_ODD, counts 0", got, [0] * 4)
+            continue
+        ok = all((abs(got[j] - e[k]) <= 2) if j == k else got[j] == 0 for j in range(4))
+        c.true(f"probe {k} running alone: its code counts about {e[k]}, the other probe codes 0", ok, f"{got}")
+    for k in range(4):
+        na, nb = await gate_count(h, T, S_PRB + k, 1, fld(0, F_PRB, 4, 0xF))
+        if not co:
+            c.true(f"all four running: probe {k} on A counts about {e[k]}", abs(na - e[k]) <= 2, f"{na}")
+        c.eq(f"all four running: B on the board clock / 2 counts exactly {T // 2}", nb, T // 2)
+    await h.shift_cfg(0)
+    c.done()
+
+
+@cocotb.test()
+async def test_probe_dividers(dut):
+    """Divider settings on the probe sources: the DIV_A / DIV_B pin is counter bit 4 + setting while counters A and
+    B count probe sources (RTL: probes 0 and 3 running; cell models and gate level: probes 0 and 1 in bypass): for
+    every setting the pin's rising edges during a gate equal those of that counter bit, and after the gate the pin
+    equals the bit."""
+    h, _ = await start(dut)
+    c = Chk(dut, "probe dividers")
+    if await co_present(h):
+        dut._log.warning("SP_CHAOS_ODD build: no counter-limit probe, nothing to check")
+        c.done()
+        return
+    if STRUCT:
+        w, sa, sb, G = fld(fld(0, F_BYP, 1, 1), F_PRB, 4, 0x3), S_PRB, S_PRB + 1, 4096
+    else:
+        w, sa, sb, G = fld(0, F_PRB, 4, 0x9), S_PRB, S_PRB + 3, 2000
+    rises = [0, 0]
+
+    async def count_rises(i, sig):
+        while True:
+            await RisingEdge(sig)
+            rises[i] += 1
+
+    for d in range(8):
+        await h.shift_cfg(fld(fld(fld(fld(w, F_SELA, 5, sa), F_SELB, 5, sb), F_DIVA, 3, d), F_DIVB, 3, 7 - d))
+        a0, b0 = await h.rdall()
+        rises[0] = rises[1] = 0
+        mons = [cocotb.start_soon(count_rises(0, dut.div_a)), cocotb.start_soon(count_rises(1, dut.div_b))]
+        await h.gate_cycles(G, settle=80)
+        for m in mons:
+            m.cancel()
+        a1, b1 = await h.rdall()
+        if None in (a0, a1, b0, b1):
+            c.eq(f"setting {d}: counters known", (a0, a1, b0, b1), "known")
+            continue
+        c.true(f"setting {d}: counter A moved on probe source {sa}", a1 != a0, f"{a0} -> {a1}")
+        c.eq(f"DIV_A setting {d}: pin rises = rises of counter A bit {4 + d}", rises[0], rises16(a0, a1, 4 + d))
+        c.eq(f"DIV_B setting {7 - d}: pin rises = rises of counter B bit {11 - d}", rises[1], rises16(b0, b1, 11 - d))
+        x = v(dut.uio_out)
+        c.eq(f"DIV_A setting {d}: pin = counter A bit {4 + d} after the gate", None if x is None else (x >> 5) & 1,
+             (a1 >> (4 + d)) & 1)
+        c.eq(f"DIV_B setting {7 - d}: pin = counter B bit {11 - d} after the gate", None if x is None else (x >> 6) & 1,
+             (b1 >> (11 - d)) & 1)
+    await h.shift_cfg(0)
+    c.done()
+
+
+@cocotb.test()
+async def test_status_gate(dut):
+    """v6 status bit 1 = the gate as counter A's synchroniser sees it (replaces v5's counter C): it rises and falls
+    two edges of counter A's source after the gate pin (here the board clock / 2, an edge every second falling clock
+    edge: seen at the 2nd or 3rd sample after the gate rises, 30 ns after each rising edge, and at the 3rd or 4th
+    after it falls 25 ns after a rising edge, depending on that phase); with no source on A it stays 0 even while
+    counter B counts (so it is A's, not B's, not a board-clock synchroniser and not the pin itself).  Counter A
+    counts two more source edges after the gate falls (its synchroniser; v5 tested this on counter C)."""
+    h, _ = await start(dut)
+    c = Chk(dut, "status bit 1 and gate synchroniser")
+
+    async def st1_seq(n):
+        """status bit 1 at 30 ns after each of the next n rising clock edges"""
+        out = []
+        for _ in range(n):
+            await RisingEdge(dut.clk)
+            await Timer(15, unit="ns")
+            dut.ui_in.value = R_ST
+            await Timer(15, unit="ns")
+            s = v(dut.uo_out)
+            out.append(None if s is None else (s >> 1) & 1)
+        return out
+
+    await h.shift_cfg(fld(fld(fld(0, F_BYP, 1, 1), F_SELA, 5, 1), F_SELB, 5, 0))   # A: clk / 2, B: none
+    c.eq("gate closed: status bit 1 = 0", (await st1_seq(1))[0], 0)
+    await Timer(5, unit="ns")                  # 35 ns after the edge: past the falling edge
     await RisingEdge(dut.clk)
     await Timer(10, unit="ns")
     h.set_uio(2, 1)
-    await ClockCycles(dut.clk, 20)
-    c.eq("C after 20 clock edges of open gate = 18", await h.rd16(R_C), 18)
+    s = await st1_seq(8)
+    first = s.index(1) if 1 in s else None
+    c.true("gate rises: status bit 1 rises two source edges later (2nd or 3rd sample) and stays 1",
+           first in (1, 2) and all(x == 0 for x in s[:first]) and all(x == 1 for x in s[first:]), f"{s}")
+    # gate falls 25 ns after a rising edge (just after the falling edge that may move counter A's source), so the
+    # low byte of counter A can be read before the next source edge
+    await RisingEdge(dut.clk)
+    await Timer(25, unit="ns")
+    h.set_uio(2, 0)
+    dut.ui_in.value = R_A
+    await Timer(15, unit="ns")
+    a_lo0 = v(dut.uo_out)
+    s = await st1_seq(8)
+    first = s.index(0) if 0 in s else None
+    c.true("gate falls: status bit 1 falls two source edges later (3rd or 4th sample) and stays 0",
+           first in (2, 3) and all(x == 1 for x in s[:first]) and all(x == 0 for x in s[first:]), f"{s}")
+    dut.ui_in.value = R_A
+    await Timer(15, unit="ns")
+    a_lo1 = v(dut.uo_out)
+    c.eq("counter A counts 2 more source edges after the gate falls (synchroniser)",
+         None if None in (a_lo0, a_lo1) else (a_lo1 - a_lo0) & 0xFF, 2)
+    # no source on A, counter B counting: status bit 1 must stay 0
+    await h.shift_cfg(fld(fld(fld(0, F_BYP, 1, 1), F_SELA, 5, 0), F_SELB, 5, 1))
+    a0, b0 = await h.rdall()
+    await RisingEdge(dut.clk)
+    await Timer(10, unit="ns")
+    h.set_uio(2, 1)
+    s = await st1_seq(10)
+    c.eq("A without a source, B counting: status bit 1 stays 0 while the gate is open", s, [0] * 10)
     await RisingEdge(dut.clk)
     await Timer(10, unit="ns")
     h.set_uio(2, 0)
-    await Timer(10, unit="ns")
-    c0 = await h.rd16(R_C)
-    await ClockCycles(dut.clk, 4)
-    c1 = await h.rd16(R_C)
-    c.eq("C counts 2 more clocks after the gate falls", None if c0 is None or c1 is None else (c1 - c0) & 0xFFFF, 2)
+    await ClockCycles(dut.clk, 8)
+    a1, b1 = await h.rdall()
+    c.eq("A without a source counts 0", None if None in (a0, a1) else (a1 - a0) & 0xFFFF, 0)
+    c.true("B counted meanwhile", None not in (b0, b1) and (b1 - b0) & 0xFFFF in (5, 6), f"{b0} -> {b1}")
     c.done()
 
 
@@ -962,30 +1173,11 @@ async def test_aggressor(dut):
 
 
 @cocotb.test(skip=STRUCT)
-async def test_stat_direction_and_beat_retiming(dut):
-    """RTL only: the statistics mode counts 0-to-1 transitions, not 1-to-0 (a single step of the bit source); the
-    beat flop reaches the raw pin retimed to the board clock (every edge right after a rising clock edge)."""
+async def test_beat_retiming(dut):
+    """RTL only (running rings): the beat flop reaches the raw pin retimed to the board clock (every edge right after
+    a rising clock edge).  (v5 also tested the statistics mode here; it is removed in v6.)"""
     h, _ = await start(dut)
-    c = Chk(dut, "statistics direction, beat retiming")
-    w = fld(fld(fld(0, F_BYP, 1, 1), F_SELA, 5, 0), F_SELB, 5, 31)
-    await h.shift_cfg(w)
-    dut.stat_pat.value = 0b00000
-    dut.stat_on.value = 1
-    await ClockCycles(dut.clk, 20)
-    a0, b0, _ = await h.rdall()
-    await RisingEdge(dut.clk)
-    await Timer(10, unit="ns")
-    h.set_uio(2, 1)
-    await ClockCycles(dut.clk, 100)
-    dut.stat_pat.value = 0b11111           # one 0-to-1 step, no 1-to-0
-    await ClockCycles(dut.clk, 100)
-    await Timer(10, unit="ns")
-    h.set_uio(2, 0)
-    await ClockCycles(dut.clk, 10)
-    a1, b1, _ = await h.rdall()
-    c.eq("stat: one 0-to-1 step counts 1 transition", (a1 - a0) & 0xFFFF, 1)
-    c.true("stat: about 50 samples of 1 after the step", abs(((b1 - b0) & 0xFFFF) - 50) <= 2, f"{(b1 - b0) & 0xFFFF}")
-    dut.stat_on.value = 0
+    c = Chk(dut, "beat retiming")
     # beat retiming: rings 0 and 1 (4.000 / 4.010 ns), raw pin = beat flop
     w = fld(fld(fld(fld(0, F_RING, 16, 0x0003), F_SELA, 5, 2), F_SELB, 5, 3), F_RAW, 2, 1)
     await h.shift_cfg(w)
@@ -1027,9 +1219,11 @@ def chain_after(w, shifts):
 async def reset_checks(dut, c, label, en=True):
     x = v(dut.p_on)
     c.eq(f"{label}: every structure off", None if x is None else on_list(x), [])
+    c.eq(f"{label}: the four probe rings off", None if x is None else (x >> 48) & 0xF, 0)
     if en:
         x = v(dut.p_en)
         c.eq(f"{label}: every enable off (not only bypassed)", None if x is None else on_list(x), [])
+        c.eq(f"{label}: the four probe enables off", None if x is None else (x >> 48) & 0xF, 0)
 
 
 @cocotb.test()
@@ -1121,8 +1315,27 @@ async def test_structure(dut):
     cm = cell_map(dut)
     dut._log.info(f"{len(cm)} cells found")
     for var, exp in enumerate(["inv_1", "nand4_1", "nor4_1", "inv_1"]):
-        got = sorted({t for n, t in cm.items() if re.search(rf"u_leak\.g_v\[{var}\]\.u_lk\.g_n\[\d+\]\..*pk_r$", n)})
-        c.eq(f"leaky variant {var} readers", got, [exp])
+        rd = [t for n, t in cm.items() if re.search(rf"u_leak\.g_v\[{var}\]\.u_lk\.g_n\[\d+\]\..*pk_r$", n)]
+        c.eq(f"leaky variant {var} readers (v6: 16)", (sorted(set(rd)), len(rd)), ([exp], NLEAK))
+        wr = [t for n, t in cm.items() if re.search(rf"u_leak\.g_v\[{var}\]\.u_lk\.g_n\[\d+\]\.pk_w$", n)]
+        c.eq(f"leaky variant {var} writers", (sorted(set(wr)), len(wr)), (["einvp_1"], NLEAK))
+        # drivers: one write-enable buffer and one data inverter per 8 nodes (u_* cells: the flow may upsize them)
+        dr = sorted(re.sub(r"_\d+$", "", t) for n, t in cm.items()
+                    if re.search(rf"u_leak\.g_v\[{var}\]\.u_lk\.g_g\[\d+\]\.u_ib[wd]$", n))
+        c.eq(f"leaky variant {var} drivers (a buffer and an inverter per 8 nodes)", dr, ["buf", "buf", "inv", "inv"])
+    # v6 counter-limit probe: per probe the enable and bypass NANDs, N - 2 inverter stages, 4 divider flops and
+    # their toggle inverters (connectivity, i.e. the tap and the divider chain: scripts/netcheck.py)
+    for k in range(4):
+        p = rf"u_prb\.g_p\[{k}\]\.u_p\."
+        nn = 3 + 2 * k
+        hb = sorted(t for n, t in cm.items() if re.search(p + r"pk_(hd|bs)$", n))
+        c.eq(f"probe {k}: enable and bypass NAND", hb, ["nand2_2", "nand2_2"])
+        st = [t for n, t in cm.items() if re.search(p + r"g_st\[\d+\]\.pk_c$", n)]
+        c.eq(f"probe {k}: inverter stages ({nn} stages in all)", (sorted(set(st)), len(st)), (["inv_2"], nn - 2))
+        ff = [t for n, t in cm.items() if re.search(p + r"(pk_f0|g_d\[\d+\]\.pk_f)$", n)]
+        c.eq(f"probe {k}: divider flops", (sorted(set(ff)), len(ff)), (["dfrtp_2"], 4))
+        iv = [t for n, t in cm.items() if re.search(p + r"(pk_i0|g_d\[\d+\]\.pk_i)$", n)]
+        c.eq(f"probe {k}: divider toggle inverters", (sorted(set(iv)), len(iv)), (["inv_1"], 4))
     garo = {}
     for n, t in cm.items():
         m = re.search(r"u_garo\.g_st\[(\d+)\]\..*pk_c$", n)
