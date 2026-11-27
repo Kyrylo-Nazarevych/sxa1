@@ -14,12 +14,13 @@ NR = 16 if phase >= 2 else 4
 NQH = 12 if phase >= 2 else 2
 NNH = 8 if phase >= 2 else 2
 LENS = {0: 28, 2: 10, 6: 4}   # stages after the head (sp_core RLENS)
+DEPTH = {0: 0, 2: 3, 6: 4}    # cell TYPE 0 / 3 / 4: position in the else-if chain of sp_ring = nested genblk1 levels
 X0, Y0, PX, PY, PER_ROW = 14.0, 8.0, 3.2, 2.72, 10   # thermometer block origin and grid (um)
 
 
 def ring_cells(r):
     p = f"u_core.u_rings.g_r[{r}].g_on.u_ring.g_conv"
-    return [f"{p}.pk_hd"] + [f"{p}.g_st[{i}].t.pk_c" for i in range(LENS[r])]
+    return [f"{p}.pk_hd"] + [f"{p}.g_st[{i}]." + "genblk1." * DEPTH[r] + "t.pk_c" for i in range(LENS[r])]
 
 
 rings = [ring_cells(r) for r in (0, 2, 6) if r < NR]

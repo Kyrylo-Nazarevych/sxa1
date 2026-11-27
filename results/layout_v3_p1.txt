@@ -1,0 +1,120 @@
+# Layout run v3p1 (LibreLane 3.0.14 via tt-support-tools), Fri Nov 27 10:58:40 MST 2026
+  "VERILOG_DEFINES": ["SP_PHASE=1"],
+  "PL_TARGET_DENSITY_PCT": 60,
+
+## Flow digest (scripts/flow_report.py)
+design__die__area = 17954.7
+design__core__area = 16493.3
+design__instance__area = 16493.3
+design__instance__area__stdcell = 6326.07
+design__instance__utilization = 0.383553
+design__instance__count = 3815
+design__instance__count__stdcell = 881
+design__instance__area__class:timing_repair_buffer = 760.73
+design__instance__count__class:timing_repair_buffer = 92
+design__instance__count__class:clock_buffer = 18
+design__instance__count__class:inverter = 179
+route__wirelength = 9216
+route__drc_errors = 0
+route__antenna_violation__count = 0
+magic__drc_error__count = 0
+design__lvs_error__count = 0
+design__lvs_unmatched_device__count = 0
+design__lvs_unmatched_net__count = 0
+design__lvs_unmatched_pin__count = 0
+antenna__violating__nets = 0
+antenna__violating__pins = 0
+design__max_slew_violation__count = 72
+design__max_cap_violation__count = 0
+design__max_fanout_violation__count = 0
+timing__setup_vio__count = 0
+timing__hold_vio__count = 0
+power__total = 0.0002892845659516752
+-- per corner (setup ws / hold ws / setup vio / hold vio)
+max_ff_n40C_1v95         setup 9.848702576683385  hold 0.009377665576168573  setup_vio 0  hold_vio 0
+max_ss_100C_1v60         setup 10.020843105609192  hold 0.5183283948761429  setup_vio 0  hold_vio 0
+max_tt_025C_1v80         setup 9.915138324355885  hold 0.14242407656364647  setup_vio 0  hold_vio 0
+min_ff_n40C_1v95         setup 9.858301121136549  hold 0.007563005991096677  setup_vio 0  hold_vio 0
+min_ss_100C_1v60         setup 10.039511728340853  hold 0.5116966994955924  setup_vio 0  hold_vio 0
+min_tt_025C_1v80         setup 9.932231318526437  hold 0.1391127252767481  setup_vio 0  hold_vio 0
+nom_ff_n40C_1v95         setup 9.853700356792384  hold 0.008843814819679236  setup_vio 0  hold_vio 0
+nom_ss_100C_1v60         setup 10.030712544488026  hold 0.5156342165860885  setup_vio 0  hold_vio 0
+nom_tt_025C_1v80         setup 9.924209290812826  hold 0.14125823133251525  setup_vio 0  hold_vio 0
+
+## Structural netlist check (scripts/netcheck.py)
+phase 1: source has 162 hand-instantiated cells (133 protected pk_*), final netlist has 3815 cells
+
+Hand-instantiated cells by type: source / found unchanged in final netlist
+  sky130_fd_sc_hd__and2_1                 11    11
+  sky130_fd_sc_hd__and2b_1                 1     1
+  sky130_fd_sc_hd__buf_1                  14    14
+  sky130_fd_sc_hd__conb_1                  4     4
+  sky130_fd_sc_hd__dlclkp_1                1     1
+  sky130_fd_sc_hd__einvn_8                 2     2
+  sky130_fd_sc_hd__einvp_1                 8     8
+  sky130_fd_sc_hd__einvp_8                 2     2
+  sky130_fd_sc_hd__inv_1                  76    76
+  sky130_fd_sc_hd__inv_4                   4     4
+  sky130_fd_sc_hd__maj3_1                  8     8
+  sky130_fd_sc_hd__mux2i_1                 3     3
+  sky130_fd_sc_hd__nand2_4                 2     2
+  sky130_fd_sc_hd__nand2b_1                4     4
+  sky130_fd_sc_hd__nand4_1                12    12
+  sky130_fd_sc_hd__nor4_1                  2     2
+  sky130_fd_sc_hd__or2_1                   8     8
+missing: 0; protected cells with changed type: 0; unprotected interface cells resized: 0
+
+Source nets of hand cells split over several final nets: 0
+Protected nets read by synthesised logic (the read path, expected): 8
+Protected nets with cells inserted by the flow: 0
+Multi-driver protected nets (source drivers -> final drivers): 2
+   ('u_core.g_qh.u_qheat.g_u[0].u_qh.pk_h', 2, 2)
+   ('u_core.g_qh.u_qheat.g_u[1].u_qh.pk_h', 2, 2)
+
+Cells in the final netlist by class:
+  clock tree / clock cells         29
+  fill/decap/tap                   3159
+  hand-instantiated                162
+  synthesised / resizer logic      452
+  tie (flow)                       13
+
+STRUCTURAL CHECK: PASS
+
+## Placement (scripts/placement.py)
+chain                     1 cells  x   86.5-  86.5  y   68.0-  68.0  centroid (86.5, 68.0)
+leaky nodes               8 cells  x  119.1- 127.0  y   78.9- 100.6  centroid (122.8, 90.1)
+noisy heater group 0      6 cells  x  116.4- 122.4  y   59.8-  73.4  centroid (119.7, 66.2)
+quiet heater group 0      4 cells  x  132.0- 146.3  y   54.4-  65.3  centroid (139.0, 61.9)
+ring  0                  29 cells  x   65.8-  83.3  y   40.8-  54.4  centroid (73.8, 46.6)
+ring  1                  29 cells  x  102.1- 122.8  y   49.0-  65.3  centroid (114.3, 57.3)
+ring  2                  11 cells  x   82.8-  93.4  y   40.8-  49.0  centroid (87.9, 44.3)
+ring  3                  32 cells  x   96.6- 124.2  y   32.6-  46.2  centroid (111.4, 40.1)
+
+ring  0 / ring  2: centroid distance 14.2 um, shared rows 4 of 6, mean nearest-cell distance 9.3 / 9.0 um
+ring  0 / ring  1: centroid distance 41.9 um, shared rows 3 of 10, mean nearest-cell distance 30.3 / 31.5 um
+noisy heater group 0  : centroid distance to the thermometer pair 44.0 um
+quiet heater group 0  : centroid distance to the thermometer pair 60.5 um
+
+## Gate-level simulation
+TB RESULT: PASS 158 checks (phase 1)
+
+## Tiny Tapeout precheck
+INFO: Precheck passed for /home/kyrylo_nazarevych_wsl/tile-sense-harden/v3p1/precheck_in/tt_um_sense_playbench.gds! 🎉
+
+## Max slew violations (signoff STA, nom_ss_100C_1v60), first 10
+max slew
+
+Pin                                        Limit        Slew       Slack
+------------------------------------------------------------------------
+_272_/B1                                0.750000    1.240108   -0.490109 (VIOLATED)
+_319_/A1                                0.750000    1.240109   -0.490109 (VIOLATED)
+_322_/B1                                0.750000    1.240109   -0.490109 (VIOLATED)
+_330_/A1                                0.750000    1.240108   -0.490108 (VIOLATED)
+_276_/B2                                0.750000    1.240107   -0.490107 (VIOLATED)
+_317_/C1                                0.750000    1.240107   -0.490107 (VIOLATED)
+_285_/A1                                0.750000    1.240106   -0.490106 (VIOLATED)
+_335_/A1                                0.750000    1.240102   -0.490102 (VIOLATED)
+_249_/B1                                0.750000    1.240101   -0.490101 (VIOLATED)
+_267_/A1                                0.750000    1.240101   -0.490101 (VIOLATED)
+_266_/B1                                0.750000    1.240100   -0.490100 (VIOLATED)
+--
