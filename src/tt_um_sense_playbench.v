@@ -1,7 +1,9 @@
-// tt_um_sense_playbench - Tiny Tapeout top of the sensor playbench (ARCHITECTURE.md).
-// The build phase (section 12) is chosen with the define SP_PHASE (1 skeleton, 2 Class A, 3 A + B, 4 A + B + C);
-// default 1.  Every block can also be switched individually through the parameters of sp_core.
-// SP_PROBE adds the oddities to the chosen phase (flow trial of every unusual cell).
+// tt_um_sense_playbench - Tiny Tapeout top of the sensor playbench (ARCHITECTURE.md, version 3).
+// The build phase (section 15) is chosen with the define SP_PHASE (1 read-out skeleton, 2 Class A, 3 A + B,
+// 4 A + B + C); default 1.  Every block can also be switched individually through the parameters of sp_core.
+//   SP_PROBE : the phase plus every Class C structure (oddities, chaotic network, Galois ring, statistics mode),
+//              to try the flow on every unusual cell in one tile
+//   SP_NO15A : the phase without the section-15a additions (Galois ring, statistics mode), for area accounting
 `timescale 1ns / 1ps
 `default_nettype none
 `ifndef SP_PHASE
@@ -19,9 +21,9 @@ module tt_um_sense_playbench (
     input  wire       rst_n
 );
 `ifdef SP_PROBE
-  // layout probe: the phase plus the oddities (fighting drivers, threshold inverter, coupled rings), to test the
-  // flow on every unusual cell in one tile
-  sp_core #(.PHASE(`SP_PHASE), .EN_ODD(1)) u_core (
+  sp_core #(.PHASE(`SP_PHASE), .EN_ODD(1), .EN_CH(1), .EN_GARO(1), .EN_STAT(1)) u_core (
+`elsif SP_NO15A
+  sp_core #(.PHASE(`SP_PHASE), .EN_GARO(0), .EN_STAT(0)) u_core (
 `else
   sp_core #(.PHASE(`SP_PHASE)) u_core (
 `endif

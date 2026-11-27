@@ -1,9 +1,9 @@
-// tb.v - self-checking testbench of tt_um_sense_playbench through its pins only (works for the behavioural model,
-// for the RTL with the PDK cell models, and for the gate-level netlist).
+// tb.v - self-checking testbench of tt_um_sense_playbench, architecture version 3, through its pins only (works
+// for the behavioural model, for the RTL with the PDK cell models, and for the gate-level netlist).
 //   SP_BEHAV : behavioural stand-ins: adds the tests that need running rings, delays and decaying nodes
 //   GL       : gate-level netlist with power pins
-//   SP_PHASE : the build phase the DUT was built with (1..4)
-// Prints "TB RESULT: PASS n checks" or "TB RESULT: FAIL e of n".
+//   SP_PHASE : the build phase the DUT was built with (1..4); SP_PROBE: phase plus the Class C structures
+// Pin and chain map: docs/REGISTERS.md.  Prints "TB RESULT: PASS n checks" or "TB RESULT: FAIL e of n".
 `timescale 1ns / 1ps
 `default_nettype none
 `ifndef SP_PHASE
@@ -24,10 +24,26 @@ module tb;
                              .ena(1'b1), .clk(clk), .rst_n(rst_n));
 `endif
 
-  integer errors = 0, checks = 0;
-  integer cyc = 0;
-  always @(posedge clk) cyc = cyc + 1;
+  // ---------------------------------------------------------------- expected configuration of the phase
+  localparam PH = `SP_PHASE;
+`ifdef SP_PROBE
+  localparam PROBE = 1;
+`else
+  localparam PROBE = 0;
+`endif
+  localparam E_NR = (PH >= 2) ? 16 : 4;
+  localparam E_NLEAK = (PH >= 3) ? 12 : 2;
+  localparam E_AGE = (PH >= 2), E_DL = (PH >= 2), E_LAT = (PH >= 3), E_LW = (PH >= 3);
+  localparam E_C = (PH >= 4) || PROBE;       // chaos, Galois ring, oddities, statistics mode
 
+  // chain fields (bit index in the 63-bit configuration word; docs/REGISTERS.md)
+  localparam F_BYP = 0, F_SELA = 1, F_SELB = 6, F_DIVA = 11, F_DIVB = 14, F_RAW = 17, F_RING = 19, F_AGE = 35,
+             F_QH = 39, F_NH = 42, F_LVAL = 44, F_LFLP = 45, F_LFRC = 46, F_LATV = 47, F_DLEN = 48, F_DLHI = 49,
+             F_DLFALL = 50, F_LW = 51, F_AG = 52, F_CH = 54, F_GARO = 55, F_ODD = 56;
+  // read addresses
+  localparam R_ID = 0, R_VER = 1, R_ST = 2, R_A = 3, R_B = 5, R_C = 7, R_DL = 9, R_LEAK = 12, R_LAT = 18, R_ODD = 23;
+
+  integer errors = 0, checks = 0;
   task check(input [8*48-1:0] name, input [31:0] got, input [31:0] exp);
     begin
       checks = checks + 1;
@@ -39,383 +55,377 @@ module tb;
   endtask
 
   // ---------------------------------------------------------------- host protocol
-  task strobe(input integer bitn);
+  reg [62:0] cw;    // configuration word as last shifted in
+  reg [62:0] rb;    // configuration word shifted out by the last shift
+  task shift_cfg(input [62:0] w);
+    integer k;
     begin
-      @(posedge clk); #5 uio_in[bitn] = 1'b1;
-      repeat (4) @(posedge clk);
-      #5 uio_in[bitn] = 1'b0;
-      repeat (4) @(posedge clk);
+      ui_in = R_ST;
+      for (k = 62; k >= 0; k = k - 1) begin
+        @(posedge clk); #5 uio_in[0] = w[k]; uio_in[1] = 1'b1;
+        #10 rb[k] = uo_out[0];
+      end
+      @(posedge clk); #5 uio_in[1] = 1'b0; uio_in[0] = 1'b0;
+      cw = w;
+      repeat (2) @(posedge clk);
     end
   endtask
-  task wa(input [7:0] a);
-    begin ui_in = a; uio_in[1] = 1'b1; strobe(0); end
+  task rd(input [7:0] a, output [7:0] d);
+    begin ui_in = a; #15 d = uo_out; end
   endtask
-  task wdat(input [7:0] dd);
-    begin ui_in = dd; uio_in[1] = 1'b0; strobe(0); end
-  endtask
-  task wr(input [7:0] a, input [7:0] dd);
-    begin wa(a); wdat(dd); end
-  endtask
-  task rd(input [7:0] a, output [7:0] dd);
-    begin wa(a); #5 dd = uo_out; end
-  endtask
-  task adv;
-    strobe(2);
-  endtask
-  task rd24(input [7:0] a, output [23:0] v);
+  task rd16(input [7:0] a, output [15:0] v);
     begin
-      wa(a); #5 v[7:0] = uo_out;
-      adv;   #5 v[15:8] = uo_out;
-      adv;   #5 v[23:16] = uo_out;
+      ui_in = a;     #15 v[7:0]  = uo_out;
+      ui_in = a + 1; #15 v[15:8] = uo_out;
     end
   endtask
-
-  // ---------------------------------------------------------------- expected configuration of the phase
-  localparam PH = `SP_PHASE;
-  localparam E_NR = (PH >= 2) ? 16 : 4;
-  localparam E_NQH = (PH >= 2) ? 12 : 2;
-  localparam E_NNH = (PH >= 2) ? 8 : 2;
-  localparam E_NLEAK = (PH >= 3) ? 16 : 2;
-  `ifdef SP_PROBE
-  localparam PROBE = 1;
-`else
-  localparam PROBE = 0;
-`endif
-  localparam E_AGE = (PH >= 2), E_DL = (PH >= 2), E_LAT = (PH >= 3), E_LCMP = 0, E_LW = (PH >= 3);
-  localparam E_CH = (PH >= 4), E_ODD = (PH >= 4) || PROBE;
-  localparam [15:0] RMASK = (E_NR >= 16) ? 16'hFFFF : ((16'd1 << E_NR) - 1);
-  localparam [11:0] QMASK = (E_NQH >= 12) ? 12'hFFF : ((12'd1 << E_NQH) - 1);
-  localparam [7:0]  NMASK = (E_NNH >= 8) ? 8'hFF : ((8'd1 << E_NNH) - 1);
-
-  function [7:0] rmask(input [7:0] a);
-    case (a)
-      8'h04, 8'h05, 8'h06: rmask = 8'h1F;
-      8'h07, 8'h08, 8'h1A: rmask = 8'hFF;
-      8'h0B: rmask = 8'h0F;
-      8'h0C: rmask = RMASK[7:0];
-      8'h0D: rmask = RMASK[15:8];
-      8'h0E: rmask = E_AGE ? 8'h0F : 8'h00;
-      8'h0F: rmask = QMASK[7:0];
-      8'h10: rmask = {4'd0, QMASK[11:8]};
-      8'h11: rmask = NMASK;
-      8'h12: rmask = 8'h7F;
-      8'h1B: rmask = E_DL ? 8'h03 : 8'h00;
-      8'h13: rmask = E_LAT ? 8'h0F : 8'h00;
-      8'h14: rmask = E_LCMP ? 8'h7F : 8'h00;
-      8'h15: rmask = E_LCMP ? 8'h03 : 8'h00;
-      8'h16: rmask = E_LW ? 8'h07 : 8'h00;
-      8'h17: rmask = E_DL ? 8'hFF : 8'h00;
-      8'h18: rmask = E_CH ? 8'h03 : 8'h00;
-      8'h19: rmask = E_ODD ? 8'h7F : 8'h00;
-      default: rmask = 8'h00;
-    endcase
+  task rdall(output [15:0] a, output [15:0] b, output [15:0] c);
+    begin rd16(R_A, a); rd16(R_B, b); rd16(R_C, c); end
+  endtask
+  task arm_pulse;
+    begin @(posedge clk); #5 uio_in[4] = 1'b1; repeat (2) @(posedge clk); #5 uio_in[4] = 1'b0; repeat (2) @(posedge clk); end
+  endtask
+  task gate_cycles(input integer n);
+    begin
+      @(posedge clk); #10 uio_in[2] = 1'b1;
+      repeat (n) @(posedge clk);
+      #10 uio_in[2] = 1'b0;
+      repeat (8) @(posedge clk);
+    end
+  endtask
+  function [62:0] fld(input [62:0] w, input integer pos, input integer width, input [31:0] v);
+    integer k;
+    begin
+      fld = w;
+      for (k = 0; k < width; k = k + 1) fld[pos + k] = v[k];
+    end
+  endfunction
+  function integer rises16(input [15:0] c0, input [15:0] c1, input integer bitn);
+    // rising edges of counter bit bitn while the counter went from c0 to c1 (forward, modulo 2^16)
+    integer n, k;
+    reg [15:0] c;
+    begin
+      n = 0; c = c0;
+      for (k = 0; k < ((c1 - c0) & 16'hFFFF); k = k + 1) begin
+        if (!c[bitn] && ((c + 16'd1) >> bitn) & 1) n = n + 1;
+        c = c + 16'd1;
+      end
+      rises16 = n;
+    end
   endfunction
 
   // monitors
-  integer div_a_rises = 0, div_b_rises = 0;
-  always @(posedge uio_out[4]) div_a_rises = div_a_rises + 1;
-  always @(posedge uio_out[5]) div_b_rises = div_b_rises + 1;
-  integer rise_cyc = 0;                   // clock cycle (value of cyc) at which the raw node pin last rose
-  always @(posedge uio_out[6]) rise_cyc = cyc;
+  integer div_a_rises = 0, div_b_rises = 0, raw_rises = 0;
+  realtime raw_t[0:31];
+  always @(posedge uio_out[5]) div_a_rises = div_a_rises + 1;
+  always @(posedge uio_out[6]) div_b_rises = div_b_rises + 1;
+  always @(posedge uio_out[7]) begin
+    if (raw_rises < 32) raw_t[raw_rises] = $realtime;
+    raw_rises = raw_rises + 1;
+  end
 `ifdef SP_BEHAV
-  reg     win = 1'b0;
   integer osc_a_n = 0, osc_b_n = 0;
-  always @(posedge dut.u_core.osc_a) if (win) osc_a_n = osc_a_n + 1;
-  always @(posedge dut.u_core.osc_b) if (win) osc_b_n = osc_b_n + 1;
+  always @(posedge dut.u_core.mux_a) if (uio_in[2]) osc_a_n = osc_a_n + 1;
+  always @(posedge dut.u_core.mux_b) if (uio_in[2]) osc_b_n = osc_b_n + 1;
 `endif
 
-  reg [7:0]  r8;
-  reg [23:0] va, vb, vc, vt;
-  integer    i, k, v, n, g_cyc, f_cyc;
-  reg [7:0]  pat [0:2];
+`ifdef SP_BEHAV
+  // behavioural bit source for the statistics test, forced onto the beat flop's input
+  reg       stat_on = 1'b0;
+  reg [4:0] stat_pat = 5'b00111;
+  integer   stat_k = 0;
+  reg       stat_bit = 1'b0;
+  always @(posedge clk) begin
+    stat_k = stat_k + 1;
+    stat_bit = stat_pat[(stat_k / 2) % 5];
+  end
+  always @(stat_on) if (stat_on) force dut.u_core.beat_d = stat_bit; else release dut.u_core.beat_d;
+`endif
+
+
+  reg [7:0]  r8, b0, b1, b2;
+  reg [15:0] a0, bb0, c0, a1, bb1, c1;
+  reg [62:0] w;
+  integer    i, k, n, v, nb, cqv;
+  real       per;
 
   initial begin
 `ifdef VCD
     $dumpfile("tb.vcd");
     $dumpvars(0, tb);
 `endif
-    repeat (5) @(posedge clk);
+    repeat (70) @(posedge clk);          // reset held for 70 cycles: the chain is flushed (63 bits)
     #5 rst_n = 1'b1;
     repeat (3) @(posedge clk);
 
-    // ------------------------------------------------------------ 1. identity
-    rd(8'h00, r8); check("ID", r8, 8'h53);
-    rd(8'h01, r8); check("VERSION", r8, 8'h10 | PH);
-    rd(8'h30, r8); check("CAPS", r8, {1'b0, E_ODD[0], E_CH[0], E_LW[0], E_LCMP[0], E_LAT[0], E_DL[0], E_AGE[0]});
-    rd(8'h31, r8); check("NR", r8, E_NR);
-    rd(8'h32, r8); check("NQH", r8, E_NQH);
-    rd(8'h33, r8); check("NNH", r8, E_NNH);
-    rd(8'h34, r8); check("NLEAK", r8, E_NLEAK);
-    rd(8'h0A, r8); check("STATUS after reset", r8, 8'h02);
-    check("uio_oe", uio_oe, 8'hF0);
-    check("uio_out low nibble", uio_out[3:0], 4'h0);
+    // ------------------------------------------------------------ 1. identity and fixed pins
+    rd(R_ID, r8);  check("ID", r8, 8'h53);
+    rd(R_VER, r8); check("VERSION", r8, 8'h30 | PH);
+    for (k = 24; k < 32; k = k + 1) begin rd(k, r8); check("unused address reads 0", {k[7:0], r8}, {k[7:0], 8'h00}); end
+    check("uio_oe", uio_oe, 8'hE0);
+    check("uio_out unused low", uio_out[4:0], 5'h00);
+    rd(R_ST, r8); check("status after reset", r8, 8'h00);
 
-    // ------------------------------------------------------------ 2. write and read back every configuration bit
-    // BYP = 1 first: every ring is opened and every free-running loop is off, so this also runs at gate level.
-    wr(8'h02, 8'h08);
-    rd(8'h02, r8); check("CTRL BYP", r8, 8'h08);
-    wr(8'h02, 8'h0D); rd(8'h02, r8); check("CTRL 0D", r8, 8'h0D);
-    wr(8'h02, 8'h08);
-    pat[0] = 8'h55; pat[1] = 8'hAA; pat[2] = 8'hFF;
-    for (i = 8'h04; i <= 8'h1B; i = i + 1) begin
-      if (i != 8'h09 && i != 8'h0A && i != 8'h13) begin
-        for (k = 0; k < 3; k = k + 1) begin
-          wr(i, pat[k]);
-          rd(i, r8);
-          check("readback", {i[7:0], r8}, {i[7:0], pat[k] & rmask(i)});
-        end
-        wr(i, 8'h00);
-        rd(i, r8); check("readback 0", {i[7:0], r8}, {i[7:0], 8'h00});
-      end
-    end
-    // latch control: never release from 00 (both outputs high) at gate level: that is a zero-delay oscillation
-    rd(8'h13, r8); check("LATCTL reset", r8, E_LAT ? 8'h0F : 8'h00);
-    wr(8'h13, 8'h05); rd(8'h13, r8); check("LATCTL 5", r8, 8'h05 & rmask(8'h13));
-    wr(8'h13, 8'h0A); rd(8'h13, r8); check("LATCTL A", r8, 8'h0A & rmask(8'h13));
-    wr(8'h13, 8'h00); rd(8'h13, r8); check("LATCTL 0", r8, 8'h00);
-    wr(8'h13, 8'h05); wr(8'h13, 8'h0F); rd(8'h13, r8); check("LATCTL F", r8, 8'h0F & rmask(8'h13));
-    wr(8'h0B, 8'h0F);   // watchdog at its longest for the following tests
+    // ------------------------------------------------------------ 2. chain: reset state, shift in, shift out
+    shift_cfg(63'd0);
+    check("chain after reset (shifted out)", rb, 63'd0);
+    shift_cfg(63'h5555_5555_5555_5555);
+    shift_cfg(63'h2AAA_AAAA_AAAA_AAAA); check("chain read-back 5555", rb, 63'h5555_5555_5555_5555);
+    shift_cfg(63'h0123_4567_89AB_CDEF); check("chain read-back 2AAA", rb, 63'h2AAA_AAAA_AAAA_AAAA);
+    shift_cfg(63'h7FFF_FFFF_FFFF_FFFF); check("chain read-back 0123", rb, 63'h0123_4567_89AB_CDEF);
+    shift_cfg(63'd1);                   check("chain read-back all 1", rb, 63'h7FFF_FFFF_FFFF_FFFF);
+    shift_cfg(63'd0);                   check("chain read-back BYP only", rb, 63'd1);
 
-    // ------------------------------------------------------------ 3. self-ending gate, test input on A and B
-    wr(8'h05, 8'h01); wr(8'h06, 8'h01);   // A and B: test input (board clock / 2)
-    wr(8'h04, 8'd10);                     // gate ends when C reaches 2^10
-    wr(8'h02, 8'h09);                     // GSRC = self, BYP
+    // ------------------------------------------------------------ 3. counters: board clock on A and B, pin gate
+    w = fld(63'd0, F_BYP, 1, 1);
+    w = fld(w, F_SELA, 5, 1); w = fld(w, F_SELB, 5, 1);     // test source: board clock / 2
+    w = fld(w, F_DIVA, 3, 0); w = fld(w, F_DIVB, 3, 1);     // raw A = bit 4 (/32), raw B = bit 5 (/64)
+    shift_cfg(w);
+    rdall(a0, bb0, c0);
     div_a_rises = 0; div_b_rises = 0;
-    wr(8'h07, 8'h10);                     // raw A = bit 3 (/16), raw B = bit 4 (/32)
-    div_a_rises = 0; div_b_rises = 0;
-    wr(8'h03, 8'h02);                     // START (clears the counters)
-    rd(8'h0A, r8); check("gate open", r8[1:0], 2'b01);
-    check("ready pin low", uio_out[7], 1'b0);
-    repeat (1100) @(posedge clk);
-    rd(8'h0A, r8); check("gate closed", r8[1:0], 2'b10);
-    check("ready pin high", uio_out[7], 1'b1);
-    rd24(8'h26, vc); check("C self-ending 2^10", vc, 24'd1024);
-    rd24(8'h20, va); check("A test input", va, 24'd512);
-    rd24(8'h23, vb); check("B test input", vb, 24'd512);
-    check("raw A rises (/16)", div_a_rises, 512 / 16);
-    check("raw B rises (/32)", div_b_rises, 512 / 32);
-
-    // ------------------------------------------------------------ 4. ring bypass: every ring is a path of known count
-    // (bypass source = board clock / 2: a 2^8-cycle gate gives 128)
-    wr(8'h0C, 8'hFF); wr(8'h0D, 8'hFF);
-    wr(8'h04, 8'd8);
-    for (n = 0; n < E_NR; n = n + 2) begin
-      wr(8'h05, 8'd2 + n); wr(8'h06, 8'd3 + n);
-      wr(8'h03, 8'h02);
-      repeat (300) @(posedge clk);
-      rd24(8'h20, va); check("A ring bypass 2^8", {n[7:0], va}, {n[7:0], 24'd128});
-      rd24(8'h23, vb); check("B ring bypass 2^8", {n[7:0], vb}, {n[7:0], 24'd128});
-    end
-    if (E_AGE) begin
-      wr(8'h0E, 8'h0F);
-      wr(8'h05, 8'd18); wr(8'h06, 8'd21);
-      wr(8'h03, 8'h02); repeat (300) @(posedge clk);
-      rd24(8'h20, va); check("A ageing ring bypass", va, 24'd128);
-      rd24(8'h23, vb); check("B ageing ring bypass", vb, 24'd128);
-      wr(8'h0E, 8'h00);
-    end
-    if (E_LW || E_ODD) begin
-      wr(8'h16, 8'h01); wr(8'h19, 8'h70);
-      wr(8'h05, E_LW ? 8'd22 : 8'd1); wr(8'h06, E_ODD ? 8'd24 : 8'd1);
-      wr(8'h03, 8'h02); repeat (300) @(posedge clk);
-      rd24(8'h20, va); check("A long-wire bypass", va, 24'd128);
-      rd24(8'h23, vb); check("B coupled ring bypass", vb, 24'd128);
-      wr(8'h16, 8'h00); wr(8'h19, 8'h00);
-    end
-    wr(8'h0C, 8'h00); wr(8'h0D, 8'h00);
-
-    // ------------------------------------------------------------ 5. gate from the pin
-    wr(8'h05, 8'h01); wr(8'h06, 8'h01);
-    wr(8'h02, 8'h08);                     // GSRC = pin
-    wr(8'h03, 8'h01);                     // CLEAR
-    @(posedge clk); #10 uio_in[3] = 1'b1;
-    repeat (300) @(posedge clk);
-    check("ready pin low (pin gate)", uio_out[7], 1'b0);
-    #10 uio_in[3] = 1'b0;
-    repeat (10) @(posedge clk);
-    rd24(8'h26, vc); check("C pin gate 300", vc, 24'd300);
-    rd24(8'h20, va); check("A pin gate 300", va, 24'd150);
-    rd24(8'h23, vb); check("B pin gate 300", vb, 24'd150);
-
-    // ------------------------------------------------------------ 6. STOP command
-    wr(8'h02, 8'h09); wr(8'h04, 8'd20);
-    wr(8'h03, 8'h02);
-    repeat (50) @(posedge clk);
-    wr(8'h03, 8'h04);
-    rd(8'h0A, r8); check("gate stopped", r8[0], 1'b0);
-    rd24(8'h26, vc);
-    repeat (50) @(posedge clk);
-    rd24(8'h26, va); check("C still after STOP", va, vc);
-    rd24(8'h20, vb); check("A = C/2 after STOP", (2 * vb + 1 >= vc) && (2 * vb <= vc + 1), 1'b1);
-
-    // ------------------------------------------------------------ 7. scan read of nodes and latches
-    wr(8'h12, 8'h1F);                     // all leaky nodes written with 1 (write held)
-    for (v = 0; v < 4; v = v + 1)
-      for (k = 0; k < E_NLEAK; k = k + 1) begin
-        wr(8'h08, 16 * v + k); rd(8'h09, r8); check("leak 1", {v[3:0], k[7:0], r8}, {v[3:0], k[7:0], 8'h01});
-        check("raw node pin 1", uio_out[6], 1'b1);
-      end
-    if (E_NLEAK < 16) begin
-      wr(8'h08, E_NLEAK); rd(8'h09, r8); check("absent node reads 0", r8, 8'h00);
-    end
-`ifdef SP_BEHAV
-    wr(8'h12, 8'h10);                     // released: behavioural nodes keep their value (no decay set)
-    wr(8'h08, 8'h00); rd(8'h09, r8); check("leak held after release", r8, 8'h01);
-`endif
-    wr(8'h12, 8'h0F);                     // all written with 0
-    for (v = 0; v < 4; v = v + 1)
-      for (k = 0; k < E_NLEAK; k = k + 1) begin
-        wr(8'h08, 16 * v + k); rd(8'h09, r8); check("leak 0", {v[3:0], k[7:0], r8}, {v[3:0], k[7:0], 8'h00});
-      end
-    wr(8'h12, 8'h00);
-    if (E_LAT) begin
-      wr(8'h13, 8'h05);                   // force Q = 0
-      for (k = 0; k < 64; k = k + 1) begin
-        wr(8'h08, 8'h40 + k); rd(8'h09, r8); check("latch 0", {k[7:0], r8}, {k[7:0], 8'h00});
-      end
-      wr(8'h13, 8'h0A);                   // force Q = 1
-      for (k = 0; k < 64; k = k + 1) begin
-        wr(8'h08, 8'h40 + k); rd(8'h09, r8); check("latch 1", {k[7:0], r8}, {k[7:0], 8'h01});
-      end
-      wr(8'h13, 8'h0F);                   // release from a forced state: holds
-      wr(8'h08, 8'h45); rd(8'h09, r8); check("latch holds after release", r8, 8'h01);
-`ifdef SP_BEHAV
-      dut.u_core.g_lat.u_lat.u_st.bias_pm = 1000;
-      wr(8'h13, 8'h00); wr(8'h13, 8'h0F);  // arm (both high) and release: bias 1000 -> all 1
-      wr(8'h08, 8'h41); rd(8'h09, r8); check("latch release bias 1", r8, 8'h01);
-      dut.u_core.g_lat.u_lat.u_st.bias_pm = 0;
-      wr(8'h13, 8'h00); wr(8'h13, 8'h0F);
-      wr(8'h08, 8'h41); rd(8'h09, r8); check("latch release bias 0", r8, 8'h00);
-`endif
-    end
-    if (E_LCMP) begin
-      wr(8'h15, 8'h03); wr(8'h08, 8'h80); rd(8'h09, r8); check("comparator node 1", r8, 8'h01);
-      wr(8'h15, 8'h01); rd(8'h09, r8); check("comparator node 0", r8, 8'h00);
-`ifdef SP_BEHAV
-      dut.u_core.g_lc.u_lcmp.decay_ns = 2000.0;
-      wr(8'h14, 8'h7F);                   // 64 drivers pull up
-      wr(8'h15, 8'h00);                   // release at 0
-      repeat (80) @(posedge clk);
-      rd(8'h09, r8); check("comparator pulled up", r8, 8'h01);
-      wr(8'h14, 8'h00);
-`endif
-      wr(8'h15, 8'h00);
-    end
-    if (E_ODD) begin
-      wr(8'h19, 8'h07); wr(8'h08, 8'h81); rd(8'h09, r8); check("fighting drivers agree 1", r8, 8'h01);
-      wr(8'h19, 8'h01); rd(8'h09, r8); check("fighting drivers agree 0", r8, 8'h00);
-      wr(8'h19, 8'h00);
-      wr(8'h08, 8'h82); rd(8'h09, r8); check("threshold inverter off", r8, 8'h01);
-    end
-
-    // ------------------------------------------------------------ 8. flip time-stamp (from the pins)
-    wr(8'h02, 8'h08);                     // gate from the pin
-    wr(8'h12, 8'h01);                     // variant 0 written with 0, held
-    wr(8'h08, 8'h00);
-    wr(8'h03, 8'h01);                     // CLEAR
-    @(posedge clk); #10 uio_in[3] = 1'b1;
-    @(posedge clk); #1 g_cyc = cyc;          // e1: C after edge e_k = cyc - g_cyc - 1
-    wr(8'h03, 8'h08);                     // ARM
-    rd(8'h0A, r8); check("armed", r8[3:2], 2'b10);
-    rise_cyc = -1;
-`ifdef SP_BEHAV
-    dut.u_core.u_leak.g_v[0].u_lk.decay_ns = 3000.0;
-    wr(8'h12, 8'h40);                     // release at 0 with FLIP: data input opposite, the node drifts to 1 after 3 us
-`else
-    wr(8'h12, 8'h11);                     // write 1: the node flips now
-`endif
-    wait (rise_cyc >= 0);
-    f_cyc = rise_cyc + 2;                 // the flip is sampled at the next edge f1 and again at f2
-    repeat (5) @(posedge clk);
-    #10 uio_in[3] = 1'b0;
-    repeat (10) @(posedge clk);
-    rd(8'h0A, r8); check("flipped", r8[3:2], 2'b01);
-    rd24(8'h29, vt); check("time-stamp", vt, f_cyc - g_cyc - 1);
-    $display("time-stamp %0d cycles", vt);
-    wr(8'h12, 8'h00);
-    wr(8'h03, 8'h10);                     // clear flags
-    rd(8'h0A, r8); check("flags cleared", r8[3:2], 2'b00);
-
-    // ------------------------------------------------------------ 9. heater watchdog
-    wr(8'h0B, 8'h00);                     // 2^8 = 256 cycles
-    wr(8'h0F, 8'hFF); wr(8'h10, 8'hFF); wr(8'h11, 8'hFF);
+    @(posedge clk); #10 uio_in[2] = 1'b1;
     repeat (150) @(posedge clk);
-    rd(8'h0F, r8); check("heaters on before timeout", r8, QMASK[7:0]);
-    rd(8'h11, r8); check("noisy heaters on", r8, NMASK);
-    for (k = 0; k < 40; k = k + 1) adv;   // 320 cycles of read-pointer strobes: they do not restart the watchdog
-    rd(8'h0F, r8); check("quiet heaters off after timeout", r8, 8'h00);
-    rd(8'h10, r8); check("quiet heaters 8-11 off", r8, 8'h00);
-    rd(8'h11, r8); check("noisy heaters off after timeout", r8, 8'h00);
-    rd(8'h0A, r8); check("watchdog flag", r8[5], 1'b1);
-    wr(8'h03, 8'h10);
-    rd(8'h0A, r8); check("watchdog flag cleared", r8[5], 1'b0);
-    wr(8'h0B, 8'h0F);
+    rd(R_A, r8); check("A byte reads 0 while the gate is open", r8, 8'h00);
+    rd(R_B + 1, r8); check("B byte reads 0 while the gate is open", r8, 8'h00);
+    rd(R_ST, r8); check("status: gate seen", r8[1], 1'b1);
+    repeat (149) @(posedge clk);          // the three reads above took 45 ns: one clock edge passed during them
+    #10 uio_in[2] = 1'b0;
+    repeat (8) @(posedge clk);
+    rdall(a1, bb1, c1);
+    check("C = 300 (pin gate, difference)", (c1 - c0) & 16'hFFFF, 300);
+    check("A = 150 (board clock / 2)", (a1 - a0) & 16'hFFFF, 150);
+    check("B = 150 (board clock / 2)", (bb1 - bb0) & 16'hFFFF, 150);
+    check("raw A rises (bit 4)", div_a_rises, rises16(a0, a1, 4));
+    check("raw B rises (bit 5)", div_b_rises, rises16(bb0, bb1, 5));
+    rd(R_ST, r8); check("status: gate closed", r8[1], 1'b0);
+    // a second short gate: counters are free-running (no reset), differences again
+    rdall(a0, bb0, c0);
+    gate_cycles(37);
+    rdall(a1, bb1, c1);
+    check("C = 37", (c1 - c0) & 16'hFFFF, 37);
+    check("A = 18 or 19 (odd gate on clk/2)", ((a1 - a0) & 16'hFFFF) == 18 || ((a1 - a0) & 16'hFFFF) == 19, 1);
+    check("A + B counts equal", (a1 - a0) & 16'hFFFF, (bb1 - bb0) & 16'hFFFF);
 
-    // ------------------------------------------------------------ 10. stream mode
-    if (E_DL) begin
-      // behavioural line: 24 x 1.3 ns pre-delay + 0.5 ns per tap, 40 ns clock -> taps 0..16 reached
-      wr(8'h1B, 8'h01);                   // pre-delay tap 24, rising-edge capture
-      wr(8'h17, 8'h80 | 8'd16);           // launch on, trip tap 16
-      wr(8'h03, 8'h10);
-      for (k = 0; k < 4; k = k + 1) begin
-        wr(8'h17, 8'h80 | (k << 5) | 8'd16);
-        wr(8'h02, 8'h0A);                 // STREAM (+BYP)
-        repeat (4) @(posedge clk); #5
-`ifdef SP_BEHAV
-        check("stream window", {k[3:0], uo_out}, {k[3:0], (k < 2) ? 8'hFF : (k == 2) ? 8'h01 : 8'h00});
-`else
-        check("stream window", {k[3:0], uo_out}, {k[3:0], 8'hFF});
-`endif
-        wr(8'h02, 8'h08);
+    // ------------------------------------------------------------ 4. wrap: a gate longer than the rest of 2^16
+    rdall(a0, bb0, c0);
+    gate_cycles(65500);
+    rdall(a1, bb1, c1);
+    check("C wrapped (after < before)", c1 < c0, 1);
+    check("C = 65500 modulo 65536", (c1 - c0) & 16'hFFFF, 65500);
+    check("A = 32750", (a1 - a0) & 16'hFFFF, 32750);
+    check("B = 32750", (bb1 - bb0) & 16'hFFFF, 32750);
+    $display("wrap: C %0d -> %0d", c0, c1);
+
+    // ------------------------------------------------------------ 5. ring bypass: every ring is a path of known count
+    w = fld(63'd0, F_BYP, 1, 1); w = fld(w, F_RING, 16, 16'hFFFF); w = fld(w, F_AGE, 4, 4'hF);
+    w = fld(w, F_LW, 1, 1); w = fld(w, F_ODD, 7, 7'h30); w = fld(w, F_GARO, 1, 1);
+    for (n = 2; n <= 26; n = n + 1) begin
+      // presence of source n and its expected bypass count (chaotic network: no bypass, stopped: 0)
+      if (n < 18) v = (n - 2 < E_NR); else if (n < 22) v = E_AGE; else if (n == 22) v = E_LW; else v = E_C;
+      if (v || n == 2 + E_NR) begin
+        w = fld(w, F_SELA, 5, n); w = fld(w, F_SELB, 5, n);
+        shift_cfg(w);
+        rdall(a0, bb0, c0);
+        gate_cycles(256);
+        rdall(a1, bb1, c1);
+        nb = (!v || n == 25) ? 0 : 128;
+        check("A source in bypass", {n[7:0], (a1 - a0) & 16'hFFFF}, {n[7:0], nb[15:0]});
+        check("B source in bypass", {n[7:0], (bb1 - bb0) & 16'hFFFF}, {n[7:0], nb[15:0]});
       end
-      rd(8'h0A, r8); check("no glitch at tap 16", r8[4], 1'b0);
+    end
+    w = fld(63'd0, F_BYP, 1, 1); w = fld(w, F_SELA, 5, 0); w = fld(w, F_SELB, 5, 30);   // empty sources
+    shift_cfg(w);
+    rdall(a0, bb0, c0); gate_cycles(100); rdall(a1, bb1, c1);
+    check("A source 0 counts 0", (a1 - a0) & 16'hFFFF, 0);
+    check("B source 30 counts 0", (bb1 - bb0) & 16'hFFFF, 0);
+    check("C = 100", (c1 - c0) & 16'hFFFF, 100);
+
+    // ------------------------------------------------------------ 6. leaky nodes: write from the pin, scan read
+    w = fld(63'd0, F_BYP, 1, 1); w = fld(w, F_LVAL, 1, 1);                       // value 1, write held
+    shift_cfg(w);
+    @(posedge clk); #5 uio_in[3] = 1'b1; repeat (3) @(posedge clk); #5 uio_in[3] = 1'b0; repeat (2) @(posedge clk);
+    for (v = 0; v < 4; v = v + 1)
+      for (k = 0; k < 12; k = k + 1) begin
+        n = 12 * v + k;
+        ui_in = {n[2:0], 5'(R_LEAK + n / 8)}; #15
+        check("leaky node 1 (byte)", {v[3:0], k[7:0], uo_out[n % 8]}, {v[3:0], k[7:0], (k < E_NLEAK) ? 1'b1 : 1'b0});
+        check("leaky node 1 (raw pin)", {v[3:0], k[7:0], uio_out[7]}, {v[3:0], k[7:0], (k < E_NLEAK) ? 1'b1 : 1'b0});
+      end
+    w = fld(w, F_LVAL, 1, 0); shift_cfg(w);
+    @(posedge clk); #5 uio_in[3] = 1'b1; repeat (3) @(posedge clk); #5 uio_in[3] = 1'b0; repeat (2) @(posedge clk);
+    for (k = 0; k < 6; k = k + 1) begin rd(R_LEAK + k, r8); check("leaky bytes 0", {k[7:0], r8}, {k[7:0], 8'h00}); end
 `ifdef SP_BEHAV
-      rd24(8'h2C, vt); check("code 23:0 (pre 24)", vt, 24'h01FFFF);
-      wr(8'h17, 8'h80 | 8'd17);
-      rd(8'h0A, r8); check("glitch at tap 17", r8[4], 1'b1);
-      wr(8'h1B, 8'h00);                   // pre-delay tap 18: every tap reached
-      repeat (3) @(posedge clk);
-      rd24(8'h2D, vt); check("code 31:8 (pre 18)", vt, 24'hFFFFFF);
-      wr(8'h1B, 8'h03);                   // tap 24, falling-edge capture: 20 ns, nothing reached
-      repeat (3) @(posedge clk);
-      rd24(8'h2C, vt); check("code 23:0 (falling edge)", vt, 24'h000000);
-`else
-      wr(8'h1B, 8'h03);                   // falling-edge capture, zero-delay line: everything reached
-      repeat (3) @(posedge clk);
-      rd24(8'h2C, vt); check("code 23:0 (falling edge)", vt, 24'hFFFFFF);
+    // post-write modes: decay time 2 us (variant v: 2 us + 100 ns * v)
+    for (v = 0; v < 4; v = v + 1) ;
+    dut.u_core.u_leak.g_v[0].u_lk.decay_ns = 2000.0;
+    dut.u_core.u_leak.g_v[1].u_lk.decay_ns = 2100.0;
+    dut.u_core.u_leak.g_v[2].u_lk.decay_ns = 2200.0;
+    dut.u_core.u_leak.g_v[3].u_lk.decay_ns = 2300.0;
+    // FLIP = 0: write 1, data held at 1 after the write: never flips
+    w = fld(w, F_LVAL, 1, 1); w = fld(w, F_LFLP, 1, 0); shift_cfg(w);
+    @(posedge clk); #5 uio_in[3] = 1'b1; repeat (3) @(posedge clk); #5 uio_in[3] = 1'b0;
+    repeat (100) @(posedge clk);
+    rd(R_LEAK, r8); check("FLIP 0: node holds 1 after 4 us", r8[0], 1'b1);
+    // FLIP = 1: write 0, data set to 1 after the write: drifts to 1 after the decay time
+    w = fld(w, F_LVAL, 1, 0); w = fld(w, F_LFLP, 1, 1); shift_cfg(w);
+    @(posedge clk); #5 uio_in[3] = 1'b1; repeat (3) @(posedge clk); #5 uio_in[3] = 1'b0;
+    ui_in = {3'd0, 5'(R_LEAK)}; #15;
+    check("FLIP 1: node 0 right after the write", uo_out[0], 1'b0);
+    n = 0;
+    while (uio_out[7] == 1'b0 && n < 200) begin @(posedge clk); n = n + 1; end
+    check("FLIP 1: node flips after 2.0 us (50 +- 1 cycles)", (n >= 49 && n <= 51), 1);
+    $display("leaky flip seen on the raw pin after %0d cycles", n);
+    repeat (10) @(posedge clk);
+    rd(R_LEAK, r8); check("FLIP 1: variant 0 nodes 1", r8[1:0], 2'b11);
+    w = fld(w, F_LFLP, 1, 0); shift_cfg(w);
 `endif
-      wr(8'h17, 8'h00); wr(8'h1B, 8'h00);
-      wr(8'h03, 8'h10);    end else begin
-      wr(8'h02, 8'h0A); repeat (2) @(posedge clk); #5 check("stream without sampler", uo_out, 8'hFF);
-      wr(8'h02, 8'h08);
+
+    // ------------------------------------------------------------ 7. latches: force, hold, release, all from the arm pin
+    if (E_LAT) begin
+      w = fld(63'd0, F_BYP, 1, 1); w = fld(w, F_LFRC, 1, 1); w = fld(w, F_LATV, 1, 0); shift_cfg(w);
+      arm_pulse;
+      for (k = 0; k < 5; k = k + 1) begin rd(R_LAT + k, r8); check("latches forced 0", {k[7:0], r8}, {k[7:0], 8'h00}); end
+      w = fld(w, F_LATV, 1, 1); shift_cfg(w);
+      for (k = 0; k < 5; k = k + 1) begin rd(R_LAT + k, r8); check("latches untouched by a chain shift", {k[7:0], r8}, {k[7:0], 8'h00}); end
+      arm_pulse;
+      for (k = 0; k < 5; k = k + 1) begin rd(R_LAT + k, r8); check("latches forced 1", {k[7:0], r8}, {k[7:0], 8'hFF}); end
+      w = fld(w, F_LFRC, 1, 0); w = fld(w, F_LATV, 1, 0); shift_cfg(w);
+      rd(R_LAT + 2, r8); check("latches hold 1 after the force and a shift", r8, 8'hFF);
+`ifdef SP_BEHAV
+      dut.u_core.g_lat.u_lat.u_st.bias_pm = 1000; dut.u_core.g_lat.u_lat.u_os.bias_pm = 0;
+      arm_pulse;                          // LAT_FRC = 0: arm (both outputs 1), release on the falling edge
+      rd(R_LAT, r8);     check("static latches released, bias 1", r8, 8'hFF);
+      rd(R_LAT + 3, r8); check("static latches 24-31 released, bias 1", r8, 8'hFF);
+      rd(R_LAT + 4, r8); check("oscillating latches released, bias 0", r8, 8'h00);
+      dut.u_core.g_lat.u_lat.u_st.bias_pm = 0; dut.u_core.g_lat.u_lat.u_os.bias_pm = 1000;
+      arm_pulse;
+      rd(R_LAT + 1, r8); check("static latches released, bias 0", r8, 8'h00);
+      rd(R_LAT + 4, r8); check("oscillating latches released, bias 1", r8, 8'hFF);
+      rd(R_LAT + 4, r8); ui_in = {3'd5, 5'(R_LAT + 4)}; #15 check("raw pin = oscillating latch 5", uio_out[7], r8[5]);
+`endif
+    end else begin
+      for (k = 0; k < 5; k = k + 1) begin rd(R_LAT + k, r8); check("absent latches read 0", {k[7:0], r8}, {k[7:0], 8'h00}); end
+    end
+
+    // ------------------------------------------------------------ 8. oddities (fighting drivers agree = known answer)
+    if (E_C) begin
+      w = fld(63'd0, F_BYP, 1, 1); w = fld(w, F_ODD, 7, 7'b0000_111); shift_cfg(w);
+      rd(R_ODD, r8); check("fighting drivers agree 1", r8[0], 1'b1);
+      w = fld(w, F_ODD, 7, 7'b0000_001); shift_cfg(w);
+      rd(R_ODD, r8); check("fighting drivers agree 0", r8[0], 1'b0);
+      check("threshold inverter off reads 1", r8[1], 1'b1);
+      shift_cfg(fld(63'd0, F_BYP, 1, 1));
+    end
+
+    // ------------------------------------------------------------ 9. delay-line sampler and stream mode
+    if (E_DL) begin
+`ifdef SP_BEHAV
+      // behavioural line: pre-delay 1.8 ns per cell, 0.5 ns per tap, 40 ns clock.
+      //   tap 18 pre-delay (32.4 ns): taps 0..14 reached; tap 12: all 24 reached; falling edge + tap 12: none
+      w = fld(63'd0, F_BYP, 1, 1); w = fld(w, F_DLEN, 1, 1); w = fld(w, F_DLHI, 1, 1); w = fld(w, F_RAW, 2, 2);
+      shift_cfg(w);
+      repeat (4) @(posedge clk);
+      for (k = 0; k < 3; k = k + 1) begin
+        @(posedge clk); #5 ui_in = R_ST; #10 cqv = uo_out[4];
+        @(posedge clk); @(posedge clk); #5 ui_in = R_DL + k; #10 r8 = uo_out;
+        // expected raw byte: reached tap i reads cq ^ ((i+1)&1), an unreached one the opposite
+        for (i = 0; i < 8; i = i + 1) b0[i] = ((8 * k + i) <= 14) ? (cqv ^ ((8 * k + i + 1) & 1)) : (~cqv ^ ((8 * k + i + 1) & 1));
+        check("raw taps, pre-delay 18", {k[3:0], r8}, {k[3:0], b0});
+        @(posedge clk); #15 check("stream: next clock's sample is the inverse", {k[3:0], uo_out}, {k[3:0], ~b0});
+      end
+      rd(R_ST, r8); check("no glitch (tap 12 reached)", r8[2], 1'b0);
+      check("raw pin = glitch flag 0", uio_out[7], 1'b0);
+      w = fld(w, F_DLHI, 1, 0); shift_cfg(w); repeat (3) @(posedge clk);
+      @(posedge clk); #5 ui_in = R_ST; #10 cqv = uo_out[4];
+      @(posedge clk); @(posedge clk); #5 ui_in = R_DL + 2; #10 r8 = uo_out;
+      check("raw taps 16-23, pre-delay 12: all reached", r8, cqv ? 8'hAA : 8'h55);
+      w = fld(w, F_DLFALL, 1, 1); shift_cfg(w); repeat (3) @(posedge clk);
+      @(posedge clk); #5 ui_in = R_ST; #10 cqv = uo_out[4];
+      @(posedge clk); @(posedge clk); #5 ui_in = R_DL; #10 r8 = uo_out;
+      check("raw taps 0-7, falling edge: none reached", r8, cqv ? 8'h55 : 8'hAA);
+      rd(R_ST, r8); check("glitch flag set (tap 12 missed)", r8[2], 1'b1);
+      check("raw pin = glitch flag 1", uio_out[7], 1'b1);
+      w = fld(w, F_DLEN, 1, 0); shift_cfg(w);
+      rd(R_ST, r8); check("glitch flag cleared with the launch off", r8[2], 1'b0);
+`else
+      // zero/unit-delay cells: only the stream property (every clock a new sample, inverse of the last)
+      w = fld(63'd0, F_BYP, 1, 1); w = fld(w, F_DLEN, 1, 1); w = fld(w, F_DLHI, 1, 0); shift_cfg(w);
+      repeat (4) @(posedge clk);
+      @(posedge clk); #15 ui_in = R_DL; #10 r8 = uo_out;
+      @(posedge clk); #25 check("stream: next sample inverse", uo_out, ~r8);
+      @(posedge clk); #25 check("stream: sample after that", uo_out, r8);
+      shift_cfg(fld(63'd0, F_BYP, 1, 1));
+`endif
+    end else begin
+      for (k = 0; k < 3; k = k + 1) begin rd(R_DL + k, r8); check("absent sampler reads 0", r8, 8'h00); end
     end
 
 `ifdef SP_BEHAV
-    // ------------------------------------------------------------ 11. counting rings with the board clock stopped
-    wr(8'h02, 8'h00);                     // BYP off, gate from the pin
-    wr(8'h0C, 8'h03);                     // reference rings A and B on
-    wr(8'h05, 8'd2); wr(8'h06, 8'd3);
-    wr(8'h03, 8'h01);
+    // ------------------------------------------------------------ 10. counting rings with the board clock stopped
+    w = fld(63'd0, F_RING, 16, 16'h0003); w = fld(w, F_SELA, 5, 2); w = fld(w, F_SELB, 5, 3);
+    shift_cfg(w);
+    rdall(a0, bb0, c0);
     repeat (5) @(posedge clk);
     @(negedge clk); clk_run = 1'b0;       // board clock stopped (low)
-    #113 uio_in[3] = 1'b1; win = 1'b1;
-    #3000 uio_in[3] = 1'b0; win = 1'b0;
+    osc_a_n = 0; osc_b_n = 0;
+    #113 uio_in[2] = 1'b1;
+    #3000 uio_in[2] = 1'b0;
     #200 clk_run = 1'b1;
     repeat (10) @(posedge clk);
-    rd24(8'h20, va); check("A stopped clock", va, osc_a_n);
-    rd24(8'h23, vb); check("B stopped clock", vb, osc_b_n);
-    rd24(8'h26, vc); check("C stopped clock", vc, 24'd0);
-    $display("stopped clock: A %0d B %0d (ring periods 4.000 / 4.010 ns, gate 3 us)", va, vb);
-    wr(8'h0C, 8'h00);
+    rdall(a1, bb1, c1);
+    check("A stopped clock = ring edges in the gate", (a1 - a0) & 16'hFFFF, osc_a_n);
+    check("B stopped clock = ring edges in the gate", (bb1 - bb0) & 16'hFFFF, osc_b_n);
+    check("C stopped clock = 0", (c1 - c0) & 16'hFFFF, 0);
+    $display("stopped clock: A %0d B %0d (ring periods 4.000 / 4.010 ns, gate 3 us)", (a1 - a0) & 16'hFFFF, (bb1 - bb0) & 16'hFFFF);
+
+    // ------------------------------------------------------------ 11. beat flop: two rings 4.000 / 4.010 ns
+    // beat period 4.000 * 4.010 / 0.010 = 1604 ns; the raw pin carries it retimed to the 40 ns clock
+    w = fld(w, F_RAW, 2, 1); shift_cfg(w);
+    repeat (40) @(posedge clk);
+    raw_rises = 0;
+    repeat (300) @(posedge clk);          // 12 us after the 40-cycle settling
+    check("beat: 7 or 8 rises in 12 us", (raw_rises == 7 || raw_rises == 8), 1);
+    per = (raw_t[raw_rises - 1] - raw_t[1]) / (raw_rises - 2);
+    check("beat: mean period 1604 +- 10 ns", (per > 1594.0 && per < 1614.0), 1);
+    for (k = 2; k < raw_rises; k = k + 1)
+      check("beat: each period 1604 +- 44 ns (sampling at 4 ns, retiming at 40 ns)",
+            (raw_t[k] - raw_t[k-1] > 1560.0) && (raw_t[k] - raw_t[k-1] < 1648.0), 1);
+    $display("beat: %0d rises, mean period %0.1f ns", raw_rises, per);
+    for (k = 0; k < 8; k = k + 1) $display("  raw rise %0d at %0.3f ns", k, raw_t[k]);
+    shift_cfg(63'd0);
+
+    // ------------------------------------------------------------ 12. bit-statistics mode (15a)
+    if (E_C) begin
+      // behavioural bit source on the beat flop's input: pattern 1 1 1 0 0, each value held 2 clocks, so every
+      // sample (one per 2 clocks, at !bsrc) sees each value once: bias 3/5, one 0-to-1 transition per 5 samples.
+      // Gate of 1000 clocks = 500 samples: A = 100 transitions, B = 300 ones, C = 1000 clocks.
+      w = fld(63'd0, F_BYP, 1, 1); w = fld(w, F_SELA, 5, 0); w = fld(w, F_SELB, 5, 31); shift_cfg(w);
+      stat_on = 1'b1;
+      repeat (40) @(posedge clk);
+      rdall(a0, bb0, c0);
+      gate_cycles(1000);
+      repeat (10) @(posedge clk);
+      rdall(a1, bb1, c1);
+      check("stat: A = 100 transitions", (a1 - a0) & 16'hFFFF, 100);
+      check("stat: B = 300 ones", (bb1 - bb0) & 16'hFFFF, 300);
+      check("stat: C = 1000 clocks", (c1 - c0) & 16'hFFFF, 1000);
+      stat_pat = 5'b00001;                  // bias 1/5, one transition per 5 samples
+      repeat (20) @(posedge clk);
+      rdall(a0, bb0, c0); gate_cycles(2000); rdall(a1, bb1, c1);
+      check("stat: A = 200 transitions (1 0 0 0 0)", (a1 - a0) & 16'hFFFF, 200);
+      check("stat: B = 200 ones (1 0 0 0 0)", (bb1 - bb0) & 16'hFFFF, 200);
+      stat_on = 1'b0;
+      shift_cfg(63'd0);
+    end
 `endif
 
-    if (errors == 0) $display("TB RESULT: PASS %0d checks (phase %0d)", checks, PH);
-    else $display("TB RESULT: FAIL %0d of %0d checks (phase %0d)", errors, checks, PH);
+    if (errors == 0) $display("TB RESULT: PASS %0d checks (phase %0d%0s)", checks, PH, PROBE ? " probe" : "");
+    else $display("TB RESULT: FAIL %0d of %0d checks (phase %0d%0s)", errors, checks, PH, PROBE ? " probe" : "");
     $finish;
   end
 
   initial begin
-    #20_000_000;
+    #40_000_000;
     $display("TB RESULT: FAIL timeout");
     $finish;
   end

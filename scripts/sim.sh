@@ -20,8 +20,13 @@ case $MODE in
   behav) iverilog -g2012 -o $BIN -DSP_BEHAV -DSP_PHASE=$PH $DEFS -s tb $SRC $ROOT/test/tb.v || exit 1 ;;
   cells) iverilog -g2012 -o $BIN -DFUNCTIONAL -DSIM -DUNIT_DELAY=#1 -DSP_PHASE=$PH $DEFS -s tb \
            $PDKV/primitives.v $PDKV/sky130_fd_sc_hd.v $SRC $ROOT/test/tb.v || exit 1 ;;
-  gl)    iverilog -g2012 -o $BIN -DFUNCTIONAL -DSIM -DUNIT_DELAY=#1 -DUSE_POWER_PINS -DGL -DSP_PHASE=$PH $DEFS -s tb \
-           $PDKV/primitives.v $PDKV/sky130_fd_sc_hd.v $NET $ROOT/test/tb.v || exit 1 ;;
+  gl)    # v3: the counters have no reset.  The gate-level simulation starts every edge flop at 0 instead of X (as
+         # the RTL's simulation-only initial blocks do): a copy of the PDK primitives with an initial value on the
+         # udp_dff$P primitives.
+         awk '/^primitive sky130_fd_sc_hd__udp_dff\$P/ {f=1} f && /^ *reg Q;/ {print; print "    initial Q = 1'"'"'b0;"; f=0; next} {print}' \
+             $PDKV/primitives.v > $OUT/primitives_init0.v
+         iverilog -g2012 -o $BIN -DFUNCTIONAL -DSIM -DUNIT_DELAY=#1 -DUSE_POWER_PINS -DGL -DSP_PHASE=$PH $DEFS -s tb \
+           $OUT/primitives_init0.v $PDKV/sky130_fd_sc_hd.v $NET $ROOT/test/tb.v || exit 1 ;;
 esac
 START=$(date +%s)
 timeout 3600 vvp -n $BIN > $LOG 2>&1

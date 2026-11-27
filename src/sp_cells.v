@@ -393,12 +393,10 @@ module sp_lwire #(
     input  wire       en,
     input  wire       byp,
     input  wire       bsrc,
-    input  wire [1:0] mode,
-    input  wire       tog,
+    input  wire       aggr,   // v3: the aggressor level is made in the core (shared with leaky variant 3)
     output wire       osc
 );
   sp_ring #(.TYPE(0), .N(N), .PERIOD_PS(3100)) u_v (.en(en), .byp(byp), .bsrc(bsrc), .osc(osc));
-  wire aggr = mode[1] ? (tog ^ mode[0]) : mode[0];
 `ifndef SP_BEHAV
   wire pk_aw0, pk_aw1;
   (* keep *) sky130_fd_sc_hd__buf_1 u_ag0 (.A(aggr), .X(pk_aw0));
@@ -529,38 +527,40 @@ module sp_odd (
 endmodule
 
 // ---------------------------------------------------------------------------------------------------------------
-// sp_dline - delay-line sampler (architecture v2).  A launch flop toggles every clock while en = 1; its edge runs
-// through a fixed pre-delay of PRE dlygate4sd3_1 cells (tap after 18 or after 24 cells, sel24), then through NT
-// inv_1 taps.  The NT taps and the launch value are captured by flops on the rising clock edge after the launch
-// edge, or (fall = 1) on the falling edge half a period after it.  code[i] = 1: the edge reached tap i (thermometer
-// code, independent of launch polarity and of the inverting taps).  The board clock frequency does the fine
-// tuning.  glitch: sticky, set when code[trip] = 0.  The capture flops' D pins are false paths in the SDC (u_cap).
+// sp_dline - delay-line sampler (architecture v3, section 15).  A launch flop toggles every clock while en = 1; its
+// edge runs through a fixed pre-delay of PRE dlygate4sd3_1 cells (tap after PRE_LO or after PRE cells, sel_hi), then
+// through NT inv_1 taps.  The NT taps and the launch value (cq) are captured by flops on the rising clock edge after
+// the launch edge, or (fall = 1) on the falling edge half a period after it.
+// v3: the raw captured taps are read out (no decode on the chip; raw first).  Tap i is inverted i+1 times, so a
+// reached tap reads cq ^ ((i+1) & 1) and an unreached one the opposite; the host finds the edge where the
+// alternation breaks.  Only the trip tap is decoded on the chip, for the sticky glitch flag (set when the edge did
+// not reach tap TRIP in some clock; cleared by reset and while en = 0).  The capture flops' D pins are false paths
+// in the SDC (u_cap).
 // ---------------------------------------------------------------------------------------------------------------
 module sp_dline #(
-    parameter NT     = 32,
-    parameter PRE    = 24,
-    parameter PRE_LO = 18,
-    parameter DLY_PS = 1300,  // behavioural delay of a pre-delay cell
+    parameter NT     = 24,
+    parameter PRE    = 18,
+    parameter PRE_LO = 12,
+    parameter TRIP   = 12,
+    parameter DLY_PS = 1800,  // behavioural delay of a pre-delay cell
     parameter INV_PS = 500    // behavioural delay of a tap
 ) (
     input  wire          clk,
     input  wire          rst,
     input  wire          en,
-    input  wire          sel24,
+    input  wire          sel_hi,
     input  wire          fall,
-    input  wire [4:0]    trip,
-    input  wire          clrflag,
-    output wire [NT-1:0] code,
+    output wire [NT-1:0] cap,
+    output reg           cq,
     output reg           glitch
 );
-  reg lq, cq;
+  reg lq;
   always @(posedge clk) begin
     if (rst) lq <= 1'b0;
     else if (en) lq <= ~lq;
   end
   wire cclk = fall ? ~clk : clk;   // capture clock
   always @(posedge cclk) cq <= lq;
-  wire [NT-1:0] cap;
   wire [PRE:0]  pk_p;
   wire [NT:0]   pk_t;
 `ifdef SP_BEHAV
@@ -570,7 +570,7 @@ module sp_dline #(
     for (i = 0; i < PRE; i = i + 1) begin : g_p
       assign #(DLY_PS / 1000.0) pk_p[i+1] = pk_p[i];
     end
-    assign pk_t[0] = sel24 ? pk_p[PRE] : pk_p[PRE_LO];
+    assign pk_t[0] = sel_hi ? pk_p[PRE] : pk_p[PRE_LO];
     for (i = 0; i < NT; i = i + 1) begin : g_d
       assign #(INV_PS / 1000.0) pk_t[i+1] = ~pk_t[i];
     end
@@ -588,7 +588,7 @@ module sp_dline #(
       (* keep *) sky130_fd_sc_hd__dlygate4sd3_1 pk_d (.A(pk_p[i]), .X(pk_p[i+1]));
     end
   endgenerate
-  (* keep *) sky130_fd_sc_hd__mux2_1 u_pm (.A0(pk_p[PRE_LO]), .A1(pk_p[PRE]), .S(sel24), .X(pk_t[0]));
+  (* keep *) sky130_fd_sc_hd__mux2_1 u_pm (.A0(pk_p[PRE_LO]), .A1(pk_p[PRE]), .S(sel_hi), .X(pk_t[0]));
   generate
     for (i = 0; i < NT; i = i + 1) begin : g_d
       (* keep *) sky130_fd_sc_hd__inv_1 pk_i (.A(pk_t[i]), .Y(pk_t[i+1]));
@@ -598,15 +598,85 @@ module sp_dline #(
     end
   endgenerate
 `endif
-  // tap i is inverted i+1 times: odd taps (i even) carry !launch
-  genvar j;
+  wire trip_ok = ~(cap[TRIP] ^ cq ^ (((TRIP + 1) % 2) == 1));
+  always @(posedge clk) begin
+    if (rst || !en) glitch <= 1'b0;
+    else if (!trip_ok) glitch <= 1'b1;
+  end
+endmodule
+
+// ---------------------------------------------------------------------------------------------------------------
+// sp_garo - Galois ring oscillator (architecture 15a; replaces the second chaotic network).  Head mux2i_1 as in
+// sp_ring (enable and bypass), then N stages: inv_1, or xnor2_1 at the tap stages, whose second input is the
+// feedback line = the head output.  Taking the feedback from the head (not from the chain's end) means the only
+// loop runs through the head, so en = 0 or byp = 1 breaks every loop: en = 0 holds the head at 1 and the chain is
+// static; byp = 1 drives the head with !bsrc (feed-forward, finite in a zero-delay simulation) and the output is
+// replaced by !bsrc after the output buffer, as for the self-timed ring.  1 + N inversions (N even): odd.
+// ---------------------------------------------------------------------------------------------------------------
+module sp_garo #(
+    parameter N    = 10,
+    parameter TAPS = 10'b00_1011_0100,   // stages 2, 4, 5, 7 carry an XNOR tap (stage 0 never: its input is the head)
+    parameter SEED = 3
+) (
+    input  wire en,
+    input  wire byp,
+    input  wire bsrc,
+    output wire osc
+);
+`ifdef SP_BEHAV
+  reg v;
+  integer s;
+  initial begin
+    v = 1'b0;
+    s = SEED;
+  end
+  wire run = en & ~byp;
+  always begin
+    if (run) begin
+      #(0.4 + ($unsigned($random(s)) % 1000) / 800.0);
+      if (run) v = ~v;
+    end else begin
+      v = 1'b0;
+      @(posedge run);
+    end
+  end
+  assign osc = byp ? ~bsrc : v;
+`else
+  wire pk_s, pk_a1;
+  wire [N:0] pk_n;
+  (* keep *) sky130_fd_sc_hd__nand2b_1 u_sn (.A_N(byp), .B(en), .Y(pk_s));
+  (* keep *) sky130_fd_sc_hd__and2_1   u_ba (.A(bsrc), .B(byp), .X(pk_a1));
+  (* keep *) sky130_fd_sc_hd__mux2i_1  pk_hd (.A0(pk_n[N]), .A1(pk_a1), .S(pk_s), .Y(pk_n[0]));
+  genvar i;
   generate
-    for (j = 0; j < NT; j = j + 1) begin : g_code
-      assign code[j] = ~(cap[j] ^ cq ^ (((j + 1) % 2) == 1));
+    for (i = 0; i < N; i = i + 1) begin : g_st
+      if (TAPS[i] && i > 0) begin : t
+        (* keep *) sky130_fd_sc_hd__xnor2_1 pk_c (.A(pk_n[i]), .B(pk_n[0]), .Y(pk_n[i+1]));
+      end else begin : t
+        (* keep *) sky130_fd_sc_hd__inv_1 pk_c (.A(pk_n[i]), .Y(pk_n[i+1]));
+      end
     end
   endgenerate
-  always @(posedge clk) begin
-    if (rst || clrflag) glitch <= 1'b0;
-    else if (!code[trip]) glitch <= 1'b1;
-  end
+  wire ro;
+  (* keep *) sky130_fd_sc_hd__buf_1 u_ob (.A(pk_n[N]), .X(ro));
+  assign osc = byp ? ~bsrc : ro;
+`endif
+endmodule
+
+// ---------------------------------------------------------------------------------------------------------------
+// sp_icg - clock gate of the configuration chain: GCLK = CLK while GATE (latched while CLK is low) is 1.
+// The cell is the library's integrated clock gate, so clock-tree synthesis and timing treat it as a clock gater.
+// ---------------------------------------------------------------------------------------------------------------
+module sp_icg (
+    input  wire clk,
+    input  wire gate,
+    output wire gclk
+);
+`ifdef SP_BEHAV
+  reg en_l;
+  always @(clk or gate) if (!clk) en_l = gate;
+  assign gclk = clk & en_l;
+`else
+  (* keep *) sky130_fd_sc_hd__dlclkp_1 u_icg (.CLK(clk), .GATE(gate), .GCLK(gclk));
+`endif
 endmodule
