@@ -22,6 +22,7 @@ run = sys.argv[3] if len(sys.argv) > 3 else None
 phase = sys.argv[4] if len(sys.argv) > 4 else None
 if phase is None and run:
     cfg = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(run))), "src", "config.json")).read()
+    cfg = re.search(r'"VERILOG_DEFINES":\s*\[[^\]]*\]', cfg).group(0)   # the defines only (comments name them too)
     phase = re.search(r'SP_PHASE=(\d)', cfg).group(1)
     probe = 'SP_PROBE' in cfg
     nomd = 'SP_NO_MULTIDRIVE' in cfg

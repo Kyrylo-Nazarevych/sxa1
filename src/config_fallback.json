@@ -21,7 +21,7 @@
   "IGNORE_DISCONNECTED_MODULES": ["sky130_fd_sc_hd__inv_1", "sky130_fd_sc_hd__inv_8"],
   "//": "Linter off: rings, one-gate loops and multi-driver nets are intentional.",
   "RUN_LINTER": 0,
-  "//": "Steered placement (scripts/manual_place.py, v5 method): ring 0 (inverter) kept where global placement puts it, the NAND4 ring 2 and NOR4 ring 6 cells interleaved beside its cells; heater groups near / mid / far. Coordinates from the global placement of run v5a.",
+  "//": "Steered placement (scripts/manual_place.py, v5 method): ring 0 (inverter) kept where global placement puts it, the NAND4 ring 2 and NOR4 ring 6 cells interleaved beside its cells; heater groups near / mid / far. Coordinates from the global placement (step 24) of run v5a.",
   "MANUAL_GLOBAL_PLACEMENTS": {
     "u_core.u_rings.g_r[0].g_on.u_ring.g_conv.pk_hd": {"location": [21.36, 36.6], "orientation": "N"},
     "u_core.u_rings.g_r[0].g_on.u_ring.g_conv.g_st[0].t.pk_c": {"location": [15.04, 38.17], "orientation": "N"},

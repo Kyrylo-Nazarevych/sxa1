@@ -3,7 +3,8 @@
 Odb.ManualGlobalPlacement: the given cells are moved after global placement, then detailed placement legalises them
 to the nearest free sites).
 
-v5 method (why v4 broke): the steered cells reach their targets, but the fixed block at (14, 8) lay where global
+v5 method (why v4 broke; the DEF is the legal placement after the post-placement repair, step
+"repairdesignpostgpl", of a run of the same netlist and configuration up to that step): the steered cells reach their targets, but the fixed block at (14, 8) lay where global
 placement had put other rings (3, 4, 7 ...); those cells stay, and detailed placement then pushed most of ring 0's
 small inv_1 cells out of the block (scripts/place_check.py: ring 0 moved 13 um on average at legalisation and 28 um
 after the hold / slew repair; ring 2 6 um).  So v5 starts from where global placement itself puts ring 0 (a compact
@@ -11,7 +12,10 @@ cluster; global placement runs before this step and does not depend on the steer
 their global-placement positions, and the NAND4 (ring 2) and NOR4 (ring 6) cells are placed next to ring 0 cells
 spread evenly along ring 0 (interleaved, same centroid).  The heater groups are placed near (beside the cluster),
 mid and far from it; noisy group 0 near, group 1 far.
-   python3 manual_place.py <phase> [noqh] [gpl=<global placement DEF>]
+   python3 manual_place.py <phase> [noqh] [gpl=<DEF>] [spread=<factor, default 1.5>] [orient=keep] [rows=adjacent]
+   Submitted v5: gpl = global placement (step 24) of run v5a, spread 1.5, NAND4 / NOR4 beside ring 0 in the same
+   row, orientation N.  Measured alternatives (orientation kept, adjacent rows, legal positions of step 28 or 30)
+   did not bring ring 0 and ring 2 closer than 8.5 um: see the report of the v5 round.
      without gpl=: the v3/v4 fixed block at (14, 8)."""
 import json, re, sys
 
@@ -31,28 +35,40 @@ def ring_cells(r):
 
 
 pl = {}
-loc = lambda x, y: {"location": [round(x, 2), round(y, 2)], "orientation": "N"}
+loc = lambda x, y, o="N": {"location": [round(x, 2), round(y, 2)], "orientation": o}
 if GPL:
     dt = open(GPL).read()
     u = int(re.search(r"UNITS DISTANCE MICRONS (\d+)", dt).group(1))
     comp = re.search(r"COMPONENTS \d+ ;(.*?)END COMPONENTS", dt, re.S).group(1)
-    pos = {m.group(1).replace("\\", ""): (int(m.group(3)) / u, int(m.group(4)) / u) for m in re.finditer(
-        r"-\s+(\S+)\s+(\S+)\s+\+\s+(?:PLACED|FIXED)\s+\(\s*(-?\d+)\s+(-?\d+)\s*\)", comp)}
+    # position and orientation: a cell in an FS row must keep FS, or legalisation has to move it to another row
+    # (with orientation N for every cell, v5 trial runs lost ring 0 this way: 13 um average move)
+    pos = {m.group(1).replace("\\", ""): (int(m.group(3)) / u, int(m.group(4)) / u, m.group(5)) for m in re.finditer(
+        r"-\s+(\S+)\s+(\S+)\s+\+\s+(?:PLACED|FIXED)\s+\(\s*(-?\d+)\s+(-?\d+)\s*\)\s+(\S+)", comp)}
     r0 = ring_cells(0)
-    p0 = [pos[n] for n in r0]
+    p0 = [pos[n][:2] for n in r0]
+    KEEP_O = "orient=keep" in sys.argv[2:]
+    o0 = [pos[n][2] if KEEP_O else "N" for n in r0]
     # spread ring 0's cluster by SPREAD about its centroid, so that the 15 interleaved NAND4 / NOR4 cells fit in
     # without legalisation pushing ring 0 out (run v5c, spread 1: ring 0 still moved 13 um on average)
-    SPREAD = 1.5
+    SPREAD = float(next((a[7:] for a in sys.argv[2:] if a.startswith("spread=")), "1.5"))
     gx = sum(p[0] for p in p0) / len(p0)
     gy = sum(p[1] for p in p0) / len(p0)
     p0 = [(max(3.0, gx + SPREAD * (x - gx)), max(3.0, gy + SPREAD * (y - gy))) for x, y in p0]
-    for n, p in zip(r0, p0):
-        pl[n] = loc(*p)
-    for r, dx in ((2, 1.4), (6, -1.4)):
+    for n, p, o in zip(r0, p0, o0):
+        pl[n] = loc(*p, o)
+    # the NAND4 / NOR4 cells go into the rows directly above (ring 2) and below (ring 6) a ring 0 cell, not on top of
+    # it: there they displace ordinary logic; placed on top of ring 0 (trial runs), legalisation moved the small
+    # inv_1 cells of ring 0 away instead (whole cluster 5 rows down)
+    flip = {"N": "FS", "FS": "N", "S": "FN", "FN": "S"}
+    ADJ = "rows=adjacent" in sys.argv[2:]
+    for r, (dx, dy) in ((2, (1.4, 2.72)), (6, (-1.4, -2.72))):
         cells = ring_cells(r)
         for k, n in enumerate(cells):
             j = min(len(r0) - 1, int((k + 0.5) * len(r0) / len(cells)))
-            pl[n] = loc(max(3.0, p0[j][0] + dx), p0[j][1])
+            if ADJ:
+                pl[n] = loc(p0[j][0], max(2.72, p0[j][1] + dy), flip.get(o0[j], "N") if KEEP_O else "N")
+            else:   # beside the ring 0 cell, same row (the submitted v5 setting)
+                pl[n] = loc(max(3.0, p0[j][0] + dx), p0[j][1], o0[j])
     cx = sum(p[0] for p in p0) / len(p0)
     cy = sum(p[1] for p in p0) / len(p0)
     ymax = max(p[1] for p in p0)

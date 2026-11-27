@@ -69,7 +69,7 @@ def write(path, fallback):
     k("RUN_LINTER", 0)
     c("Steered placement (scripts/manual_place.py, v5 method): ring 0 (inverter) kept where global placement puts it,"
       " the NAND4 ring 2 and NOR4 ring 6 cells interleaved beside its cells; heater groups near / mid / far. Coordinates"
-      " from the global placement of run " + os.environ.get("GPL_RUN", "(fixed block)") + ".")
+      " from the global placement (step 24) of run " + os.environ.get("GPL_RUN", "(fixed block)") + ".")
     k("MANUAL_GLOBAL_PLACEMENTS", placements(fallback))
     c("Below: the Tiny Tapeout template's fixed settings, unchanged.")
     for key, val in [("RUN_KLAYOUT_XOR", 0), ("RUN_KLAYOUT_DRC", 0), ("DESIGN_REPAIR_BUFFER_OUTPUT_PORTS", 0),
