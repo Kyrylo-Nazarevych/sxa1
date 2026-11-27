@@ -312,3 +312,41 @@ Figures from the study agent's runs; the lead read `results\areas_v3.txt`, `resu
 **Deviations from sections 4 and 15, accepted by the lead:** one read multiplexer for bytes and scan (`ui_in[4:0]` selects the byte, `ui_in[7:5]` the bit for the raw pin); configuration chain of 63 flops on a gated clock, cleared by holding reset for at least 63 clocks; oscillators bypassed while the chain shifts and during reset; heaters switched per group (3 quiet + 2 noisy bits), not per unit; all leaky nodes written together from one pin; divided outputs ÷32 to ÷4096; board-clock test source is clock ÷ 2; statistics mode samples at clock ÷ 2, so bias = 2B ÷ C. Pin and chain map: `docs\REGISTERS.md`.
 
 **Open before it can be submitted:** undersized drivers on the latch and leaky-node control nets; hold margin at the fast corner is only 0.02 ns; the gate-level test must pass the way the platform's CI runs it (powered netlist, flops starting unknown), which the counters without reset do not allow yet; repository files for the platform (workflows, `info.yaml`, `docs/info.md`, cocotb test); an independent review; one CI run.
+
+## 17. Final candidate (version 5, commit `9a2d842`) — supersedes section 16 where they differ
+
+Figures from the agents' runs; the lead read `results\layout_v5.txt`, `results\areas_v5.txt`, `src\config.json` and `info.yaml`, and read the reset gating in `src\sp_core.v`.
+
+**What changed after the independent review (all implemented and tested).**
+
+- Reset: the chain bits that enable heaters, the Galois ring and the optional blocks are asynchronous-reset flops, and every enable is forced off while `rst_n` is low. A short reset or a reset with the clock stopped leaves nothing on.
+- Counters A, B, C, their synchronisers and the beat flops have an asynchronous reset (section 15 rule 3 said none; the platform's gate-level test needs known values).
+- Leaky nodes: with FLIP = 1 the writer's data flips one to two clocks after the write ends, never while the writer may still be on. With the clock stopped it does not flip until the clock runs.
+- Rings: ring 11 is 10 inverter stages each loaded by an `inv_8` input; the long-wire ring has 24 stages. All rings run at 241 to 588 MHz at the typical corner and no divided output exceeds 26.6 MHz at the fast corner **(ESTIMATED by the agent from the circuit-simulation stage delays)**.
+- Static latches: each cell is two `nand3_1` gates with the release on one shared net, so both sides are released together.
+- Beat flop retimed by two flops; statistics mode samples on counter A's own clock net.
+- There is **no** heater current cap in the design (section 10 said there was one). All five group bits on draws about 9.5 mA typical, about 18 mA at the fast, hot, high-supply extreme.
+
+**Removed for density (lead's decision):** the chaotic network and the oddities (fighting-driver cell, threshold-biased inverter, coupled ring pair). They come back only with the define `SP_CHAOS_ODD`. The Galois ring and the statistics mode stay. The only nets with two enabled drivers are now the 12 quiet heaters.
+
+**Build.**
+
+| | Main build | Fallback (no quiet heaters) |
+|---|---|---|
+| Flattened synthesis | 10,966 µm² | 10,282 µm² |
+| Utilisation | 81.4 % | 77.6 % |
+| Routing, Magic DRC, LVS, antenna | 0 | 0 |
+| Setup slack, slow corner | +1.76 ns | +3.57 ns |
+| Hold slack, fast corner | +0.128 ns | +0.145 ns |
+| Max-slew warnings, slow corner | 182 | 127 |
+| Structural check and signature | pass | pass |
+| Local precheck | passed | passed |
+| cocotb, RTL / gate level, in the form the platform's CI runs | 22 pass + 2 skipped / 19 pass + 5 skipped | same |
+| `ERROR_ON_SYNTH_CHECKS` | false | flow default |
+
+- The remaining slew warnings are on flow-inserted fan-out buffers of control and read paths, the GATE input buffer, and inside protected rings.
+- The tests skipped at gate level are those that need running rings, charge on floating nodes or real cell delays; each skipped check is named in the test log.
+- Thermometer pair: inverter ring and NAND4 ring centroids 8.8 µm apart (2.2 µm in version 3, lost to density); NAND4 and NOR4 rings 2.5 µm apart; quiet heater groups at 23.9, 77.9 and 135.6 µm.
+- Fault injection: all 24 of the reviewer's planted faults are caught by at least one of the RTL test, the cell-model run and the structural signature.
+
+**Not established.** Whether the platform's CI accepts `ERROR_ON_SYNTH_CHECKS: false` and reproduces this layout with its own tool version **(DON'T KNOW: one CI run)**. The fallback build is ready if it refuses the setting.
