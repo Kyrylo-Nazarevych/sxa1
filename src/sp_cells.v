@@ -23,7 +23,10 @@
 // TYPE: 0 inv_1, 1 nand2_1 (inputs tied), 2 nor2_1 tied, 3 nand4_1 tied, 4 nor4_1 tied, 5 dlygate4sd3_1
 //       (non-inverting), 6 clkdlybuf4s50_1 (non-inverting), 7 einvp_1 (TE tied 1), 8 xor2_1 (B tied 1),
 //       9 self-timed ring (maj3_1 Muller C-elements), 10 nand4_1 with one input driven, others tied 1 ("starved"),
-//       11 nor4_1 with one input driven, others tied 0 ("starved"), 12 inv_2, 13 inv_4 (architecture v2).
+//       11 nor4_1 with one input driven, others tied 0 ("starved"), 12 inv_2, 13 inv_4 (architecture v2),
+//       14 inv_1 loaded by the input of one extra inv_8 per stage (about 20 fF; the load cells' outputs go nowhere,
+//       protected pk_ld) - the "long-wire style" ring of section 13 (review fix: v3 built it as a plain 6-stage
+//       inv_1 ring, about 1.5 GHz).
 // N: stages after the head.  For inverting types N must be even (head + N = odd number of inversions), for the
 //    delay types any N (the head is the only inversion), for the self-timed ring a multiple of 4.
 //
@@ -130,6 +133,9 @@ module sp_ring #(
           (* keep *) sky130_fd_sc_hd__nor4_1 pk_c (.A(pk_n[i]), .B(pk_zero), .C(pk_zero), .D(pk_zero), .Y(pk_n[i+1]));
         end else if (TYPE == 12) begin : t
           (* keep *) sky130_fd_sc_hd__inv_2 pk_c (.A(pk_n[i]), .Y(pk_n[i+1]));
+        end else if (TYPE == 14) begin : t
+          (* keep *) sky130_fd_sc_hd__inv_1 pk_c (.A(pk_n[i]), .Y(pk_n[i+1]));
+          (* keep *) sky130_fd_sc_hd__inv_8 pk_ld (.A(pk_n[i+1]), .Y());
         end else begin : t
           (* keep *) sky130_fd_sc_hd__inv_4 pk_c (.A(pk_n[i]), .Y(pk_n[i+1]));
         end
@@ -156,8 +162,8 @@ module sp_qheat (
   wire _unused = en;
 `else
   wire pk_en, pk_enb, pk_hi, pk_lo, pk_h;
-  (* keep *) sky130_fd_sc_hd__buf_1  u_ib  (.A(en), .X(pk_en));
-  (* keep *) sky130_fd_sc_hd__inv_1  u_ibn (.A(en), .Y(pk_enb));
+  (* keep *) sky130_fd_sc_hd__buf_2  u_ib  (.A(en), .X(pk_en));     // _2: the _8 drivers' enable pins (v4)
+  (* keep *) sky130_fd_sc_hd__inv_2  u_ibn (.A(en), .Y(pk_enb));
   (* keep *) sky130_fd_sc_hd__conb_1 pk_tie (.HI(pk_hi), .LO(pk_lo));
   (* keep *) sky130_fd_sc_hd__einvp_8 pk_hp (.A(pk_lo), .TE(pk_en), .Z(pk_h));     // pulls the node up
   (* keep *) sky130_fd_sc_hd__einvn_8 pk_hn (.A(pk_hi), .TE_B(pk_enb), .Z(pk_h));  // pulls the node down
@@ -229,7 +235,8 @@ module sp_leak #(
 `else
   wire pk_we, pk_dn, pk_one, pk_zero;
   wire [N-1:0] pk_nd, rdn;
-  (* keep *) sky130_fd_sc_hd__buf_1 u_ibw (.A(we), .X(pk_we));
+  // write-enable driver: buf_4 (submission fix; v3 had buf_1 for the 12 TE pins, 0.85 ns slew at the slow corner)
+  (* keep *) sky130_fd_sc_hd__buf_4 u_ibw (.A(we), .X(pk_we));
   (* keep *) sky130_fd_sc_hd__inv_1 u_ibd (.A(dat), .Y(pk_dn));
   genvar k;
   generate
@@ -261,64 +268,77 @@ module sp_leak #(
 endmodule
 
 // ---------------------------------------------------------------------------------------------------------------
-// sp_latch - N cross-coupled NAND2 cells (SR latches).  sn, rn (shared by the array):
-//   sn rn = 1 0 : Q forced 0;  0 1 : Q forced 1;  0 0 : both outputs held 1 (armed);  1 1 : released / hold.
-//   Going 00 -> 11 releases every cell from the balanced state: it resolves by mismatch and noise.
-//   At power-up the register leaves 11, so the power-up state is kept and readable.
+// sp_latch - N cross-coupled NAND3 cells (review fix: v3 used NAND2 with separate set and reset nets, which reached
+// each cell 10-24 ps apart at release, against a 52 ps resolution time constant, and biased the whole array).
+// Side A: Q = !(rel & fs & Qb'), side B: Qb = !(rel & fr & Q') (OSC = 0: Qb' = Qb, Q' = Q).  Inputs (shared):
+//   rel = 0           : both outputs held 1 (armed);
+//   rel = 1, fs fr = 0 1 : Q forced 1;  1 0 : Q forced 0;  1 1 : hold;
+//   rel 0 -> 1 with fs = fr = 1 releases every cell from the balanced state: it resolves by mismatch and noise.
+//   The release comes from one net per cell: both NAND3 of a cell take rel from the same leaf driver (one buf_4 per
+//   8 cells, 16 loads), so the two sides of a cell see the release at the same instant; the force inputs are static
+//   at release.  Both sides are identical in cell type, pin use and load.
+//   At power-up the cells resolve on their own and the state is kept and readable.
 // OSC = 1: oscillating-release cells, two extra inverters inside each half of the loop, so that after a release the
 //   cell rings for a while before it settles.
 // Q is read through an inv_1, Qb carries an identical dummy inv_1 so both sides see the same load.
-// Behavioural: a release 00 -> 11 resolves each cell to 1 with probability BIAS/1000 (bias_pm can be changed).
+// Behavioural: a release resolves each cell to 1 with probability BIAS/1000 (bias_pm can be changed).
 // ---------------------------------------------------------------------------------------------------------------
 module sp_latch #(
     parameter N    = 48,
     parameter OSC  = 0,
     parameter BIAS = 500
 ) (
-    input  wire         sn,
-    input  wire         rn,
+    input  wire         rel,
+    input  wire         fs,     // 0: force Q = 1
+    input  wire         fr,     // 0: force Q = 0
     output wire [N-1:0] q
 );
 `ifdef SP_BEHAV
   integer bias_pm;
   reg [N-1:0] st;
-  reg [1:0] prev;
+  reg prev;
   integer k;
   initial begin
     bias_pm = BIAS;
     st = {N{1'b0}};
-    prev = 2'b11;
+    prev = 1'b1;
   end
-  always @(sn or rn) begin
-    case ({sn, rn})
-      2'b10: st = {N{1'b0}};
-      2'b01: st = {N{1'b1}};
-      2'b00: st = {N{1'b1}};
-      2'b11: if (prev == 2'b00) for (k = 0; k < N; k = k + 1) st[k] = (($urandom % 1000) < bias_pm);
-    endcase
-    prev = {sn, rn};
+  always @(rel or fs or fr) begin
+    if (!rel) st = {N{1'b1}};
+    else if (!fs && fr) st = {N{1'b1}};
+    else if (fs && !fr) st = {N{1'b0}};
+    else if (fs && fr && !prev) for (k = 0; k < N; k = k + 1) st[k] = (($urandom % 1000) < bias_pm);
+    prev = rel;
   end
   assign q = st;
 `else
-  wire pk_sn, pk_rn;
+  localparam NR = (N + 7) / 8;      // release leaves: 8 cells (16 NAND3 inputs) each
+  localparam NF = (N + 15) / 16;    // force drivers: 16 cells each
+  wire [NR-1:0] pk_rel;
+  wire [NF-1:0] pk_fs, pk_fr;
   wire [N-1:0] rdn;
-  (* keep *) sky130_fd_sc_hd__buf_2 u_ibs (.A(sn), .X(pk_sn));
-  (* keep *) sky130_fd_sc_hd__buf_2 u_ibr (.A(rn), .X(pk_rn));
   genvar k;
   generate
+    for (k = 0; k < NR; k = k + 1) begin : g_r
+      (* keep *) sky130_fd_sc_hd__buf_4 u_ibl (.A(rel), .X(pk_rel[k]));
+    end
+    for (k = 0; k < NF; k = k + 1) begin : g_f
+      (* keep *) sky130_fd_sc_hd__buf_2 u_ibs (.A(fs), .X(pk_fs[k]));
+      (* keep *) sky130_fd_sc_hd__buf_2 u_ibr (.A(fr), .X(pk_fr[k]));
+    end
     for (k = 0; k < N; k = k + 1) begin : g_c
       wire pk_q, pk_qb;
       if (OSC) begin : g_o
         wire pk_qi, pk_qd, pk_bi, pk_bd;
-        (* keep *) sky130_fd_sc_hd__nand2_1 pk_a  (.A(pk_sn), .B(pk_bd), .Y(pk_q));
+        (* keep *) sky130_fd_sc_hd__nand3_1 pk_a  (.A(pk_rel[k / 8]), .B(pk_fs[k / 16]), .C(pk_bd), .Y(pk_q));
         (* keep *) sky130_fd_sc_hd__inv_1   pk_a1 (.A(pk_q), .Y(pk_qi));
         (* keep *) sky130_fd_sc_hd__inv_1   pk_a2 (.A(pk_qi), .Y(pk_qd));
-        (* keep *) sky130_fd_sc_hd__nand2_1 pk_b  (.A(pk_rn), .B(pk_qd), .Y(pk_qb));
+        (* keep *) sky130_fd_sc_hd__nand3_1 pk_b  (.A(pk_rel[k / 8]), .B(pk_fr[k / 16]), .C(pk_qd), .Y(pk_qb));
         (* keep *) sky130_fd_sc_hd__inv_1   pk_b1 (.A(pk_qb), .Y(pk_bi));
         (* keep *) sky130_fd_sc_hd__inv_1   pk_b2 (.A(pk_bi), .Y(pk_bd));
       end else begin : g_s
-        (* keep *) sky130_fd_sc_hd__nand2_1 pk_a (.A(pk_sn), .B(pk_qb), .Y(pk_q));
-        (* keep *) sky130_fd_sc_hd__nand2_1 pk_b (.A(pk_rn), .B(pk_q), .Y(pk_qb));
+        (* keep *) sky130_fd_sc_hd__nand3_1 pk_a (.A(pk_rel[k / 8]), .B(pk_fs[k / 16]), .C(pk_qb), .Y(pk_q));
+        (* keep *) sky130_fd_sc_hd__nand3_1 pk_b (.A(pk_rel[k / 8]), .B(pk_fr[k / 16]), .C(pk_q), .Y(pk_qb));
       end
       (* keep *) sky130_fd_sc_hd__inv_1 pk_rd (.A(pk_q), .Y(rdn[k]));
       (* keep *) sky130_fd_sc_hd__inv_1 pk_dm (.A(pk_qb), .Y());
@@ -388,7 +408,7 @@ endmodule
 // Keeping the victim's wire long and beside the aggressors needs placement and routing constraints (not set yet).
 // ---------------------------------------------------------------------------------------------------------------
 module sp_lwire #(
-    parameter N = 6
+    parameter N = 24    // review fix: was 6 (about 1.5 GHz); 24 stages after the head, about 0.45 GHz typical
 ) (
     input  wire       en,
     input  wire       byp,
@@ -461,10 +481,14 @@ endmodule
 //     the net sits between the rails; read by an inv_1 (fight_q = net level as the reader sees it);
 //   threshold-biased inverter: nand2_1 with output fed back to input B (enabled by ten), amplified by two inv_1
 //     (thr_q; ten = 0: thr_q = 1);
-//   weakly coupled ring pair: two 7-stage inverter rings X and Y (own enables, common bypass); with ce = 1 an
-//     einvp_1 from X node 2 drives Y node 3 and one from Y node 2 drives X node 3 (in-phase coupling).
+//   coupled ring pair: two inverter rings X and Y of head + NS stages (own enables, common bypass); with ce = 1 an
+//     einvp_1 from X node 2 drives Y node 3 and one from Y node 2 drives X node 3 (in-phase coupling).  The
+//     einvp_1 is as strong as the inv_1 it fights, so the coupling is strong, not weak (review note).
 // ---------------------------------------------------------------------------------------------------------------
-module sp_odd (
+module sp_odd #(
+    parameter MD = 1,   // 0: without the two-driver nets (no fighting drivers, ring pair uncoupled): fallback build
+    parameter NS = 24   // stages of rings X and Y after the head (review fix: was 6, about 1.5 GHz)
+) (
     input  wire fen,
     input  wire fa,
     input  wire fb,
@@ -480,21 +504,29 @@ module sp_odd (
     output wire oscy
 );
 `ifdef SP_BEHAV
-  assign fight_q = fen ? ((fa == fb) ? fa : 1'bx) : 1'bx;
+  assign fight_q = MD ? (fen ? ((fa == fb) ? fa : 1'bx) : 1'bx) : 1'b0;
   assign thr_q   = ten ? 1'bx : 1'b1;
   wire _unused = ce;
-  sp_ring #(.TYPE(0), .N(6), .PERIOD_PS(2900)) u_x (.en(xen), .byp(byp), .bsrc(bsrc), .osc(oscx));
-  sp_ring #(.TYPE(0), .N(6), .PERIOD_PS(3000)) u_y (.en(yen), .byp(byp), .bsrc(bsrc), .osc(oscy));
+  sp_ring #(.TYPE(0), .N(NS), .PERIOD_PS(2900)) u_x (.en(xen), .byp(byp), .bsrc(bsrc), .osc(oscx));
+  sp_ring #(.TYPE(0), .N(NS), .PERIOD_PS(3000)) u_y (.en(yen), .byp(byp), .bsrc(bsrc), .osc(oscy));
 `else
-  // fighting drivers
-  wire pk_fe, pk_fan, pk_fbn, pk_fn, frn;
-  (* keep *) sky130_fd_sc_hd__buf_1   u_ibf (.A(fen), .X(pk_fe));
-  (* keep *) sky130_fd_sc_hd__inv_1   u_ifa (.A(fa), .Y(pk_fan));
-  (* keep *) sky130_fd_sc_hd__inv_1   u_ifb (.A(fb), .Y(pk_fbn));
-  (* keep *) sky130_fd_sc_hd__einvp_1 pk_fa (.A(pk_fan), .TE(pk_fe), .Z(pk_fn));
-  (* keep *) sky130_fd_sc_hd__einvp_1 pk_fb (.A(pk_fbn), .TE(pk_fe), .Z(pk_fn));
-  (* keep *) sky130_fd_sc_hd__inv_1   pk_fr (.A(pk_fn), .Y(frn));
-  assign fight_q = ~frn;
+  genvar i;
+  generate
+    if (MD) begin : g_fight
+      // fighting drivers
+      wire pk_fe, pk_fan, pk_fbn, pk_fn, frn;
+      (* keep *) sky130_fd_sc_hd__buf_1   u_ibf (.A(fen), .X(pk_fe));
+      (* keep *) sky130_fd_sc_hd__inv_1   u_ifa (.A(fa), .Y(pk_fan));
+      (* keep *) sky130_fd_sc_hd__inv_1   u_ifb (.A(fb), .Y(pk_fbn));
+      (* keep *) sky130_fd_sc_hd__einvp_1 pk_fa (.A(pk_fan), .TE(pk_fe), .Z(pk_fn));
+      (* keep *) sky130_fd_sc_hd__einvp_1 pk_fb (.A(pk_fbn), .TE(pk_fe), .Z(pk_fn));
+      (* keep *) sky130_fd_sc_hd__inv_1   pk_fr (.A(pk_fn), .Y(frn));
+      assign fight_q = ~frn;
+    end else begin : g_nofight
+      assign fight_q = 1'b0;
+      wire _unused_f = &{1'b0, fen, fa, fb};
+    end
+  endgenerate
   // threshold-biased inverter
   wire pk_te, pk_tn, pk_t2;
   (* keep *) sky130_fd_sc_hd__buf_1   u_ibt (.A(ten), .X(pk_te));
@@ -502,27 +534,30 @@ module sp_odd (
   (* keep *) sky130_fd_sc_hd__inv_1   pk_t1 (.A(pk_tn), .Y(pk_t2));
   (* keep *) sky130_fd_sc_hd__inv_1   pk_t3 (.A(pk_t2), .Y(thr_q));
   // coupled ring pair
-  wire pk_ce;
-  (* keep *) sky130_fd_sc_hd__buf_1 u_ibc (.A(ce), .X(pk_ce));
   wire pk_sx, pk_ax, pk_sy, pk_ay;
-  wire [6:0] pk_x, pk_y;
+  wire [NS:0] pk_x, pk_y;
   (* keep *) sky130_fd_sc_hd__nand2b_1 u_snx (.A_N(byp), .B(xen), .Y(pk_sx));
   (* keep *) sky130_fd_sc_hd__and2_1   u_bax (.A(bsrc), .B(byp), .X(pk_ax));
-  (* keep *) sky130_fd_sc_hd__mux2i_1  pk_hx (.A0(pk_x[6]), .A1(pk_ax), .S(pk_sx), .Y(pk_x[0]));
+  (* keep *) sky130_fd_sc_hd__mux2i_1  pk_hx (.A0(pk_x[NS]), .A1(pk_ax), .S(pk_sx), .Y(pk_x[0]));
   (* keep *) sky130_fd_sc_hd__nand2b_1 u_sny (.A_N(byp), .B(yen), .Y(pk_sy));
   (* keep *) sky130_fd_sc_hd__and2_1   u_bay (.A(bsrc), .B(byp), .X(pk_ay));
-  (* keep *) sky130_fd_sc_hd__mux2i_1  pk_hy (.A0(pk_y[6]), .A1(pk_ay), .S(pk_sy), .Y(pk_y[0]));
-  genvar i;
+  (* keep *) sky130_fd_sc_hd__mux2i_1  pk_hy (.A0(pk_y[NS]), .A1(pk_ay), .S(pk_sy), .Y(pk_y[0]));
   generate
-    for (i = 0; i < 6; i = i + 1) begin : g_st
+    for (i = 0; i < NS; i = i + 1) begin : g_st
       (* keep *) sky130_fd_sc_hd__inv_1 pk_cx (.A(pk_x[i]), .Y(pk_x[i+1]));
       (* keep *) sky130_fd_sc_hd__inv_1 pk_cy (.A(pk_y[i]), .Y(pk_y[i+1]));
     end
+    if (MD) begin : g_cpl
+      wire pk_ce;
+      (* keep *) sky130_fd_sc_hd__buf_1 u_ibc (.A(ce), .X(pk_ce));
+      (* keep *) sky130_fd_sc_hd__einvp_1 pk_kxy (.A(pk_x[2]), .TE(pk_ce), .Z(pk_y[3]));
+      (* keep *) sky130_fd_sc_hd__einvp_1 pk_kyx (.A(pk_y[2]), .TE(pk_ce), .Z(pk_x[3]));
+    end else begin : g_nocpl
+      wire _unused_c = ce;
+    end
   endgenerate
-  (* keep *) sky130_fd_sc_hd__einvp_1 pk_kxy (.A(pk_x[2]), .TE(pk_ce), .Z(pk_y[3]));
-  (* keep *) sky130_fd_sc_hd__einvp_1 pk_kyx (.A(pk_y[2]), .TE(pk_ce), .Z(pk_x[3]));
-  (* keep *) sky130_fd_sc_hd__buf_1 u_obx (.A(pk_x[6]), .X(oscx));
-  (* keep *) sky130_fd_sc_hd__buf_1 u_oby (.A(pk_y[6]), .X(oscy));
+  (* keep *) sky130_fd_sc_hd__buf_1 u_obx (.A(pk_x[NS]), .X(oscx));
+  (* keep *) sky130_fd_sc_hd__buf_1 u_oby (.A(pk_y[NS]), .X(oscy));
 `endif
 endmodule
 

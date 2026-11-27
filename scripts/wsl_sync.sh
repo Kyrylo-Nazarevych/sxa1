@@ -4,10 +4,14 @@
 SRC="/mnt/c/Users/Kyrylo/Desktop/Claude Folder/tile-sense"
 DST=~/tile-sense-work
 mkdir -p $DST
-for d in src test scripts; do
+for d in src test scripts docs .github; do
   rm -rf "$DST/$d"
-  cp -r "$SRC/$d" "$DST/$d"
+  [ -d "$SRC/$d" ] && cp -r "$SRC/$d" "$DST/$d"
 done
-cp "$SRC/info.yaml" $DST/
-sed -i 's/\r$//' $DST/scripts/*.sh
+for f in info.yaml LICENSE .gitignore .gitattributes; do [ -f "$SRC/$f" ] && cp "$SRC/$f" $DST/; done
+# Windows checkouts may carry CRLF: the tools want LF
+find $DST/src $DST/test $DST/scripts $DST/docs $DST/.github -type f \( -name '*.sh' -o -name '*.v' -o -name '*.py' \
+  -o -name 'Makefile' -o -name '*.json' -o -name '*.yaml' -o -name '*.md' -o -name '*.sdc' -o -name '*.cells' \) \
+  -exec sed -i 's/\r$//' {} + 2>/dev/null
+sed -i 's/\r$//' $DST/info.yaml
 echo "synced to $DST"

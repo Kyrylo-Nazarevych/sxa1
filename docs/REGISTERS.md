@@ -1,8 +1,9 @@
-# tile-sense: pin and configuration-chain map (architecture version 3)
+# tile-sense: pin and configuration-chain map (architecture version 3, submission build v4)
 
 Version 3 has no registers in the version-1 sense: pins are the direct controls, one serial chain holds the
 settings, and one read multiplexer, addressed straight from the input pins, puts any byte on `uo_out`.
-Source: `src/sp_core.v`. Section numbers refer to `ARCHITECTURE.md` (sections 15 and 15a).
+Source: `src/sp_core.v`, top `tt_um_kyrylo_nazarevych_sense`. Section numbers refer to `ARCHITECTURE.md` (sections 15 and
+15a). Changes of the submission build (v4) against the as-built version 3 are marked **v4**.
 
 ## 1. Pins
 
@@ -36,9 +37,25 @@ oscillator rate), the divided outputs start at divide-by-32, and the beat flop i
 - **Read-back:** before each shift edge `uo_out[0]` shows the bit that leaves the chain, so shifting a new word
   reads the old word out, `cfg[62]` first.
 - **While shifting** every structure sees the bits passing by and may switch on and off (accepted, section 15
-  rule 2). Latches and leaky nodes are not disturbed: their writes come only from the pins.
+  rule 2); rings, noisy heaters, chaotic network and threshold inverter are stopped by the forced bypass, quiet
+  heaters, fighting drivers and the ring-pair coupling are not.
+- **v4 correction: shifting is not harmless for leaky nodes and latches.** The leaky-node value and flip bits
+  (44, 45) pass by while shifting: during a hold measurement with LEAK_FLIP = 1 the writers' data input follows them,
+  so a shift disturbs the measurement (the writers are off, but their data input is what the off-state leakage pulls
+  towards). With the latch arm pin high, the force bits (46, 47) passing by force the latches. Safe order: shift the
+  configuration first; then write the leaky nodes (LEAK_WE pulse) or arm and release the latches; do not shift again
+  until the leaky-node measurement is finished and the latches are read; keep LAT_ARM low while shifting.
 - **Reset:** while `rst_n` = 0 the clock gate is open and zeros are shifted in. Hold `rst_n` low for at least 63
-  board-clock cycles (or shift 63 zeros) and everything is off. Counters have no reset.
+  board-clock cycles (or shift 63 zeros) to clear the whole chain.
+- **v4: what the reset guarantees without a clock.** While `rst_n` = 0 every enable is forced off whatever the
+  chain holds: heaters, fighting drivers, rings, ageing rings, long-wire victim, coupled rings and coupling,
+  threshold inverter, chaotic network, Galois ring (and the bypass is forced). The chain flops of everything that
+  draws steady or large current - bits 39-43 (heater groups), 54 (chaotic network), 55 (Galois ring) and 56-62
+  (oddities) - are reset-type flops cleared at once by `rst_n`, with or without a clock and however short the reset.
+  The other chain bits are cleared only by shifting (63 clocks of reset), so after a short reset they still hold old
+  values: shift a word in before relying on them.
+- **v4: counters and flops.** Counters A, B and C, their gate synchronisers, the beat flop and its retiming flops,
+  the statistics sample flops and the leaky-node write synchroniser are cleared asynchronously by `rst_n`.
 
 | cfg bits | Field | Meaning |
 |---|---|---|
@@ -53,7 +70,7 @@ oscillator rate), the divided outputs start at divide-by-32, and the beat flop i
 | 41:39 | QH_GRP | Quiet heater groups: bit 39 units 0-3 (near the thermometer rings), 40 units 4-7 (mid), 41 units 8-11 (far) |
 | 43:42 | NH_GRP | Noisy heater groups: bit 42 units 0-3, 43 units 4-7 |
 | 44 | LEAK_VAL | Value written into the leaky nodes |
-| 45 | LEAK_FLIP | 0: after the write the writers' data input stays at LEAK_VAL (node should never flip); 1: it goes to the opposite value (node drifts to a flip) |
+| 45 | LEAK_FLIP | 0: after the write the writers' data input stays at LEAK_VAL (node should never flip); 1: it goes to the opposite value (node drifts to a flip). **v4:** the data changes 1 to 2 board clocks after LEAK_WE falls (the write-enable is synchronised to the clock by two flops), so it never changes while a writer may still be on; with the clock stopped it does not change until the clock runs again |
 | 46 | LAT_FRC | Latch arm pin forces instead of arming |
 | 47 | LAT_VAL | Forced latch value |
 | 48 | DL_EN | Delay-line launch flop toggles every clock; 0 also clears the glitch flag |
@@ -63,7 +80,7 @@ oscillator rate), the divided outputs start at divide-by-32, and the beat flop i
 | 53:52 | AG_MODE | Aggressor level for the long-wire pair and leaky variant 3: 0 low, 1 high, 2 clk/2, 3 inverted clk/2 |
 | 54 | CH_EN | Chaotic network enable |
 | 55 | GARO_EN | Galois ring enable |
-| 62:56 | ODD | Oddities: 56 fighting-driver enable, 57 driver A data, 58 driver B data, 59 threshold inverter enable, 60 coupled ring X, 61 ring Y, 62 coupling on |
+| 62:56 | ODD | Oddities: 56 fighting-driver enable, 57 driver A data, 58 driver B data, 59 threshold inverter enable, 60 coupled ring X, 61 ring Y, 62 coupling on. The coupling (an `einvp_1` from each ring into the other, as strong as the `inv_1` it drives against) is strong, not weak |
 
 The chain is the same 63 bits in every phase; bits of absent blocks have no effect.
 
@@ -72,8 +89,8 @@ The chain is the same 63 bits in every phase; bits of absent blocks have no effe
 | Addr | Byte |
 |---|---|
 | 0 | Identity 0x53 |
-| 1 | Version 0x30 + phase |
-| 2 | Status: [0] chain output, [1] gate as seen by counter C (synchronised), [2] glitch flag, [3] beat flop (retimed), [4] delay-line launch value of the last capture (cq) |
+| 1 | Version 0x30 + phase (0x34 for the submitted design); **v4:** + 0x08 in the fallback build without two-driver nets (`SP_NO_MULTIDRIVE`: no quiet heaters, no fighting drivers, rings X and Y uncoupled) |
+| 2 | Status: [0] chain output, [1] gate as seen by counter C (synchronised), [2] glitch flag, [3] beat flop (retimed by two flops, v4), [4] delay-line launch value of the last capture (cq) |
 | 3, 4 | Counter A bits 7:0, 15:8 (0 while GATE = 1) |
 | 5, 6 | Counter B (0 while GATE = 1) |
 | 7, 8 | Counter C |
@@ -84,8 +101,9 @@ The chain is the same 63 bits in every phase; bits of absent blocks have no effe
 | 23 | [0] fighting-driver net as read, [1] threshold-biased inverter |
 | 24-31 | 0 |
 
-Absent blocks read 0. **Counters** are 16-bit, free-running, without reset: read before and after a gate and take
-the difference modulo 65,536 (one short gate first for the coarse value if a long gate may exceed 65,535 counts).
+Absent blocks read 0. **Counters** are 16-bit and free-running; **v4:** cleared to 0 by `rst_n`. Read before and
+after a gate and take the difference modulo 65,536 (one short gate first for the coarse value if a long gate may
+exceed 65,535 counts).
 Each counter takes GATE into its own clock domain with two flops; the count is that of a window shifted by two
 source edges at both ends, so it is exact for the window. Read the counters a few clocks after GATE falls.
 **Delay-line taps** are raw: tap i is inverted i + 1 times, so a reached tap reads cq XOR ((i + 1) AND 1) and an
@@ -99,10 +117,10 @@ flag (sticky) is set when the edge misses tap 12 in some clock.
 |---|---|
 | 0 | none (0) |
 | 1 | board clock / 2 (a flop toggling on the falling clock edge): exact known count = gate cycles / 2 |
-| 2-17 | rings 0-15 (2 = reference A, 3 = reference B, 4 = NAND4 ring, 5 = self-timed, ...; list in `sp_core.v`) |
+| 2-17 | rings 0-15 (2 = reference A, 3 = reference B, 4 = NAND4 ring, 5 = self-timed, ...; list in `sp_core.v`); **v4:** ring 11 (code 13) is 10 stages of `inv_1`, each loaded by the input of one extra `inv_8` (about 20 fF) |
 | 18-21 | ageing rings 0-3 |
-| 22 | long-wire victim ring |
-| 23, 24 | coupled ring pair X, Y |
+| 22 | long-wire victim ring (**v4:** 24 stages after the head, was 6) |
+| 23, 24 | coupled ring pair X, Y (**v4:** 24 stages after the head each, was 6) |
 | 25 | chaotic network |
 | 26 | Galois ring oscillator |
 | 27-30 | none |
@@ -111,7 +129,14 @@ flag (sticky) is set when the edge misses tap 12 in some clock.
 **Beat flop:** samples channel A's source on rising edges of channel B's source; RAW_SEL = 1 shows it (retimed).
 **Bit-statistics mode** (SEL_B = 31, 15a): the beat flop samples channel A's source with the board clock / 2;
 counter A counts the samples that are a 0-to-1 transition, counter B the samples that are 1, counter C the clock.
-Samples = C / 2, bias = 2 B / C, transition rate = 2 A / C.
+Samples = C / 2, bias = 2 B / C, transition rate = 2 A / C. **v4:** counter A's transition detector has its own pair of
+sample flops clocked by counter A's clock net (counter B and the beat flop share counter B's clock net), so clock
+skew cannot make a sample count twice or be missed.
+
+**Expected ring frequencies (v4)** from the circuit-simulation stage delays (`scripts/ring_freq.py`,
+`results/ring_freq_v4.txt`; typical corner, no layout): 241 to 588 MHz, all below 600 MHz; at the fast corner
+(1.45 x) the smallest divided output (/ 32) stays at or below about 27 MHz, under the 33 MHz pad limit. The chaotic
+network has no fixed frequency and is not bounded by this.
 
 ## 5. Leaky nodes
 
@@ -126,5 +151,9 @@ one node on the RAW pin (RAW_SEL = 0, RADDR = its byte, RBIT = its bit) and time
 | 1 | 1 | Q forced to LAT_VAL |
 | 0 | x | hold; the falling edge of LAT_ARM after arming releases every cell (static and oscillating) |
 
-Read at least two clocks after the release. The chain never touches the latches, so a reconfiguration between
-release and read is safe.
+**v4:** each cell is two `nand3_1` (was `nand2_1`): one input is a release net shared by both sides of the cell (one
+`buf_4` per 8 cells), one is the force input of that side, one the other side's output. The release therefore reaches
+both sides of a cell at the same instant (v3 used separate set and reset nets, 10-24 ps apart).
+
+Read at least two clocks after the release. A reconfiguration between release and read is safe only with LAT_ARM low
+(see section 2).

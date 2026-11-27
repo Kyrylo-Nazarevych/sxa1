@@ -1,2 +1,17 @@
 out/
 spice/
+.DS_Store
+.idea
+*.vcd
+*.fst
+*.fst.hier
+runs
+tt
+tt_submission
+src/user_config.json
+src/config_merged.json
+test/sim_build
+test/results.xml
+test/gate_level_netlist.v
+__pycache__/
+*.pyc

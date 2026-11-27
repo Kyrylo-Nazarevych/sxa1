@@ -1,0 +1,23 @@
+ring                                   f typ MHz f fast MHz fast / 32 MHz  check
+ring 0 ref A                                 378        549          17.1  ok 
+ring 1 ref B                                 378        549          17.1  ok 
+ring 2 nand4                                 401        582          18.2  ok 
+ring 3 self-timed                              -          -             -  (not in the table)
+ring 4 nand2                                 392        568          17.8  ok 
+ring 5 nor2                                  366        531          16.6  ok 
+ring 6 nor4                                  483        701          21.9  ok 
+ring 7 dlygate4sd3                           374        542          17.0  ok 
+ring 8 clkdlybuf4s50                         405        588          18.4  ok 
+ring 9 einvp                                 370        536          16.8  ok 
+ring 10 xor2                                 413        600          18.7  ok 
+ring 11 inv_1 + 20 fF (inv_8 load)           241        350          10.9  ok inv_8 input ~ 20 fF
+ring 12 starved nand4                        512        743          23.2  ok 
+ring 13 starved nor4                         588        852          26.6  ok 
+ring 14 inv_1                                378        549          17.1  ok 
+ring 15 inv_1 spare                          520        754          23.6  ok 
+ageing rings 0-3                             573        831          26.0  ok 
+long-wire victim                             438        635          19.8  ok plus wire load: slower
+coupled ring X / Y                           438        635          19.8  ok plus coupling load: slower
+Galois ring (4 xnor + 6 inv, as a ring)       545  (estimate: its period is irregular)
+chaotic network: no fixed frequency (autonomous Boolean network); its edges can be far faster than any ring
+fastest ring 588 MHz typical: / 32 at the fast corner = 26.6 MHz (pad limit 33.0)

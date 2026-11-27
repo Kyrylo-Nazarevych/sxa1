@@ -6,12 +6,12 @@ to the nearest free sites).
    (inv, nand4, nor4, inv, ...) on a grid of 10 cells per row, so each pair shares rows and rail segments.
  - Quiet heater group 0 right above the block (near), group 1 in the middle of the tile (mid), group 2 in the far
    corner (far); noisy group 0 right of the block (near), group 1 at the far right of the bottom edge.
-   python3 manual_place.py <phase> > extra.json"""
+   python3 manual_place.py <phase> [noqh] > extra.json      (noqh: fallback build without quiet heaters)"""
 import json, sys
 
 phase = int(sys.argv[1]) if len(sys.argv) > 1 else 4
 NR = 16 if phase >= 2 else 4
-NQH = 12 if phase >= 2 else 2
+NQH = 0 if "noqh" in sys.argv[2:] else (12 if phase >= 2 else 2)
 NNH = 8 if phase >= 2 else 2
 LENS = {0: 28, 2: 10, 6: 4}   # stages after the head (sp_core RLENS)
 DEPTH = {0: 0, 2: 3, 6: 4}    # cell TYPE 0 / 3 / 4: position in the else-if chain of sp_ring = nested genblk1 levels
