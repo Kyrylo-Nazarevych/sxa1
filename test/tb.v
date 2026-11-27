@@ -82,6 +82,17 @@ module tb;
   task rdall(output [15:0] a, output [15:0] b, output [15:0] c);
     begin rd16(R_A, a); rd16(R_B, b); rd16(R_C, c); end
   endtask
+  // leaky-node write.  Behavioural nodes keep their charge after the write; the PDK cell models have no charge
+  // storage (a released node is Z), so with them the write pin stays high until the bytes have been read.
+  task leak_write;
+    begin
+      @(posedge clk); #5 uio_in[3] = 1'b1; repeat (3) @(posedge clk);
+`ifdef SP_BEHAV
+      #5 uio_in[3] = 1'b0;
+`endif
+      repeat (2) @(posedge clk);
+    end
+  endtask
   task arm_pulse;
     begin @(posedge clk); #5 uio_in[4] = 1'b1; repeat (2) @(posedge clk); #5 uio_in[4] = 1'b0; repeat (2) @(posedge clk); end
   endtask
@@ -159,6 +170,7 @@ module tb;
     repeat (3) @(posedge clk);
 
     // ------------------------------------------------------------ 1. identity and fixed pins
+    $display("[%0t ns] section 1", $time / 1000);
     rd(R_ID, r8);  check("ID", r8, 8'h53);
     rd(R_VER, r8); check("VERSION", r8, 8'h30 | PH);
     for (k = 24; k < 32; k = k + 1) begin rd(k, r8); check("unused address reads 0", {k[7:0], r8}, {k[7:0], 8'h00}); end
@@ -167,16 +179,18 @@ module tb;
     rd(R_ST, r8); check("status after reset", r8, 8'h00);
 
     // ------------------------------------------------------------ 2. chain: reset state, shift in, shift out
+    $display("[%0t ns] section 2", $time / 1000);
     shift_cfg(63'd0);
     check("chain after reset (shifted out)", rb, 63'd0);
     shift_cfg(63'h5555_5555_5555_5555);
-    shift_cfg(63'h2AAA_AAAA_AAAA_AAAA); check("chain read-back 5555", rb, 63'h5555_5555_5555_5555);
-    shift_cfg(63'h0123_4567_89AB_CDEF); check("chain read-back 2AAA", rb, 63'h2AAA_AAAA_AAAA_AAAA);
+    shift_cfg(63'h2AAA_AAAA_AAAA_AAAB); check("chain read-back 5555", rb, 63'h5555_5555_5555_5555);
+    shift_cfg(63'h0123_4567_89AB_CDEF); check("chain read-back 2AAB", rb, 63'h2AAA_AAAA_AAAA_AAAB);
     shift_cfg(63'h7FFF_FFFF_FFFF_FFFF); check("chain read-back 0123", rb, 63'h0123_4567_89AB_CDEF);
     shift_cfg(63'd1);                   check("chain read-back all 1", rb, 63'h7FFF_FFFF_FFFF_FFFF);
     shift_cfg(63'd0);                   check("chain read-back BYP only", rb, 63'd1);
 
     // ------------------------------------------------------------ 3. counters: board clock on A and B, pin gate
+    $display("[%0t ns] section 3", $time / 1000);
     w = fld(63'd0, F_BYP, 1, 1);
     w = fld(w, F_SELA, 5, 1); w = fld(w, F_SELB, 5, 1);     // test source: board clock / 2
     w = fld(w, F_DIVA, 3, 0); w = fld(w, F_DIVB, 3, 1);     // raw A = bit 4 (/32), raw B = bit 5 (/64)
@@ -207,6 +221,7 @@ module tb;
     check("A + B counts equal", (a1 - a0) & 16'hFFFF, (bb1 - bb0) & 16'hFFFF);
 
     // ------------------------------------------------------------ 4. wrap: a gate longer than the rest of 2^16
+    $display("[%0t ns] section 4", $time / 1000);
     rdall(a0, bb0, c0);
     gate_cycles(65500);
     rdall(a1, bb1, c1);
@@ -217,6 +232,7 @@ module tb;
     $display("wrap: C %0d -> %0d", c0, c1);
 
     // ------------------------------------------------------------ 5. ring bypass: every ring is a path of known count
+    $display("[%0t ns] section 5", $time / 1000);
     w = fld(63'd0, F_BYP, 1, 1); w = fld(w, F_RING, 16, 16'hFFFF); w = fld(w, F_AGE, 4, 4'hF);
     w = fld(w, F_LW, 1, 1); w = fld(w, F_ODD, 7, 7'h30); w = fld(w, F_GARO, 1, 1);
     for (n = 2; n <= 26; n = n + 1) begin
@@ -241,9 +257,10 @@ module tb;
     check("C = 100", (c1 - c0) & 16'hFFFF, 100);
 
     // ------------------------------------------------------------ 6. leaky nodes: write from the pin, scan read
+    $display("[%0t ns] section 6", $time / 1000);
     w = fld(63'd0, F_BYP, 1, 1); w = fld(w, F_LVAL, 1, 1);                       // value 1, write held
     shift_cfg(w);
-    @(posedge clk); #5 uio_in[3] = 1'b1; repeat (3) @(posedge clk); #5 uio_in[3] = 1'b0; repeat (2) @(posedge clk);
+    leak_write;
     for (v = 0; v < 4; v = v + 1)
       for (k = 0; k < 12; k = k + 1) begin
         n = 12 * v + k;
@@ -252,8 +269,9 @@ module tb;
         check("leaky node 1 (raw pin)", {v[3:0], k[7:0], uio_out[7]}, {v[3:0], k[7:0], (k < E_NLEAK) ? 1'b1 : 1'b0});
       end
     w = fld(w, F_LVAL, 1, 0); shift_cfg(w);
-    @(posedge clk); #5 uio_in[3] = 1'b1; repeat (3) @(posedge clk); #5 uio_in[3] = 1'b0; repeat (2) @(posedge clk);
+    leak_write;
     for (k = 0; k < 6; k = k + 1) begin rd(R_LEAK + k, r8); check("leaky bytes 0", {k[7:0], r8}, {k[7:0], 8'h00}); end
+    #5 uio_in[3] = 1'b0;
 `ifdef SP_BEHAV
     // post-write modes: decay time 2 us (variant v: 2 us + 100 ns * v)
     for (v = 0; v < 4; v = v + 1) ;
@@ -281,6 +299,7 @@ module tb;
 `endif
 
     // ------------------------------------------------------------ 7. latches: force, hold, release, all from the arm pin
+    $display("[%0t ns] section 7", $time / 1000);
     if (E_LAT) begin
       w = fld(63'd0, F_BYP, 1, 1); w = fld(w, F_LFRC, 1, 1); w = fld(w, F_LATV, 1, 0); shift_cfg(w);
       arm_pulse;
@@ -308,6 +327,7 @@ module tb;
     end
 
     // ------------------------------------------------------------ 8. oddities (fighting drivers agree = known answer)
+    $display("[%0t ns] section 8", $time / 1000);
     if (E_C) begin
       w = fld(63'd0, F_BYP, 1, 1); w = fld(w, F_ODD, 7, 7'b0000_111); shift_cfg(w);
       rd(R_ODD, r8); check("fighting drivers agree 1", r8[0], 1'b1);
@@ -318,6 +338,7 @@ module tb;
     end
 
     // ------------------------------------------------------------ 9. delay-line sampler and stream mode
+    $display("[%0t ns] section 9", $time / 1000);
     if (E_DL) begin
 `ifdef SP_BEHAV
       // behavioural line: pre-delay 1.8 ns per cell, 0.5 ns per tap, 40 ns clock.
@@ -352,7 +373,7 @@ module tb;
       w = fld(63'd0, F_BYP, 1, 1); w = fld(w, F_DLEN, 1, 1); w = fld(w, F_DLHI, 1, 0); shift_cfg(w);
       repeat (4) @(posedge clk);
       @(posedge clk); #15 ui_in = R_DL; #10 r8 = uo_out;
-      @(posedge clk); #25 check("stream: next sample inverse", uo_out, ~r8);
+      @(posedge clk); #25 check("stream: next sample inverse", uo_out, r8 ^ 8'hFF);
       @(posedge clk); #25 check("stream: sample after that", uo_out, r8);
       shift_cfg(fld(63'd0, F_BYP, 1, 1));
 `endif
@@ -362,6 +383,7 @@ module tb;
 
 `ifdef SP_BEHAV
     // ------------------------------------------------------------ 10. counting rings with the board clock stopped
+    $display("[%0t ns] section 10", $time / 1000);
     w = fld(63'd0, F_RING, 16, 16'h0003); w = fld(w, F_SELA, 5, 2); w = fld(w, F_SELB, 5, 3);
     shift_cfg(w);
     rdall(a0, bb0, c0);
@@ -379,6 +401,7 @@ module tb;
     $display("stopped clock: A %0d B %0d (ring periods 4.000 / 4.010 ns, gate 3 us)", (a1 - a0) & 16'hFFFF, (bb1 - bb0) & 16'hFFFF);
 
     // ------------------------------------------------------------ 11. beat flop: two rings 4.000 / 4.010 ns
+    $display("[%0t ns] section 11", $time / 1000);
     // beat period 4.000 * 4.010 / 0.010 = 1604 ns; the raw pin carries it retimed to the 40 ns clock
     w = fld(w, F_RAW, 2, 1); shift_cfg(w);
     repeat (40) @(posedge clk);
@@ -395,6 +418,7 @@ module tb;
     shift_cfg(63'd0);
 
     // ------------------------------------------------------------ 12. bit-statistics mode (15a)
+    $display("[%0t ns] section 12", $time / 1000);
     if (E_C) begin
       // behavioural bit source on the beat flop's input: pattern 1 1 1 0 0, each value held 2 clocks, so every
       // sample (one per 2 clocks, at !bsrc) sees each value once: bias 3/5, one 0-to-1 transition per 5 samples.

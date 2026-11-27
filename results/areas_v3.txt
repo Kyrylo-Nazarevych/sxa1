@@ -1,0 +1,23 @@
+Block (um2, cell area)                                                    p1        p2        p3        p4   p4no15a   p1probe   p3probe  target
+Counter A (16-bit ripple + gate sync)                                  429.2     429.2     429.2     429.2     429.2     429.2     429.2        
+Counter B (16-bit ripple + gate sync)                                  429.2     429.2     429.2     429.2     429.2     429.2     429.2        
+Counter C (16-bit ripple + gate sync)                                  429.2     429.2     429.2     429.2     429.2     429.2     429.2        
+Configuration chain (63 flops + clock gate)                           1291.2    1291.2    1291.2    1291.2    1291.2    1291.2    1291.2        
+Oscillator multiplexers (2 x 32:1)                                     102.6     359.1     375.4     465.4     435.4     207.7     465.4        
+Read multiplexer (32 bytes, + raw bit)                                 673.1     984.7    1512.7    1463.9    1463.9     666.9    1463.9        
+Beat flop (+ previous-sample and retiming flops)                        60.1      60.1      60.1      60.1      60.1      60.1      60.1        
+Glue (toggles, gate/stat/latch logic, divided outputs, raw pin)        430.4     440.4     456.7     503.0     469.2     480.5     503.0        
+  READ-OUT TOTAL                                                      3844.9    4423.0    4983.5    5071.1    5007.3    3993.8    5071.1    4500
+Rings (oscillator set)                                                 591.8    1591.5    1591.5    1591.5    1591.5     591.8    1591.5    1300
+Ageing pairs (4 rings)                                                   0.0     375.4     375.4     375.4     375.4       0.0     375.4     320
+Delay-line sampler                                                       0.0     870.8     870.8     870.8     870.8       0.0     870.8     900
+Heaters (quiet + noisy)                                                167.7     895.9     895.9     895.9     895.9     167.7     895.9     750
+Leaky nodes (4 variants)                                               191.4     191.4     863.3     863.3     863.3     191.4     863.3     900
+Latch arrays (32 static + 8 oscillating)                                 0.0       0.0     890.9     890.9     890.9       0.0     890.9     750
+Long-wire pair                                                           0.0       0.0      63.8      63.8      63.8       0.0      63.8      80
+Chaotic network (1) + oddities                                           0.0       0.0       0.0     287.8     287.8     287.8     287.8     420
+Galois ring (15a)                                                        0.0       0.0       0.0      92.6       0.0      92.6      92.6        
+TOTAL (hierarchical synthesis)                                        4795.8    8348.0   10535.1   11003.1   10846.7    5325.1   11003.1    9920
+TOTAL (flattened synthesis, as the layout flow does)                  4453.0    7971.4    9660.5   10301.1   10124.7    5051.1   10276.1
+  cells / sequential cells (flattened)                               499/122  1016/170  1400/170  1512/171  1487/170   605/123  1504/171
+  flattened total / 11,500 um2 comfortable limit                         39%       69%       84%       90%       88%       44%       89%

@@ -307,7 +307,9 @@ module sp_core #(
   wire [CL-1:0] cfg;
   wire          cfg_out;
   sp_chain #(.CL(CL)) u_chain (.clk(clk), .rst(rst), .shift(cfg_sh), .din(cfg_din), .q(cfg), .dout(cfg_out));
-  wire        byp      = cfg[0];
+  // BYP is also forced while the chain shifts (and during reset): no ring or other loop runs on the random bits
+  // passing by, so a reconfiguration is quiet and a zero-delay gate-level simulation stays finite
+  wire        byp      = cfg[0] | cfg_sh | rst;
   wire [4:0]  sel_a    = cfg[5:1];
   wire [4:0]  sel_b    = cfg[10:6];
   wire [2:0]  div_a    = cfg[13:11];

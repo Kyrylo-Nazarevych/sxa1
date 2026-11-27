@@ -25,6 +25,9 @@
   "//": "The quiet heater (einvp_8 + einvn_8 on one node, both enabled) is a net with two drivers: Yosys check reports 'multiple conflicting drivers' and the checker stops the flow by default. Allowed here (first skeleton v2 build, run p1v2).",
   "ERROR_ON_SYNTH_CHECKS": false,
 
+  "//": "Dummy loads (latch Qb side, aggressor ends) are inv_1 cells with no output connection: the disconnected-pin checker stopped run p1v2 on them. Ignored for inv_1 only (synthesised inv_1 never has a dangling output); scripts/netcheck.py checks the structures instead.",
+  "IGNORE_DISCONNECTED_MODULES": ["sky130_fd_sc_hd__inv_1"],
+
   "//": "Linter off for the layout trial (rings, one-gate loops and multi-driver nets are intentional); not linted in this trial.",
   "RUN_LINTER": 0,
 
