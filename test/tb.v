@@ -16,8 +16,10 @@ module tb;
   wire [7:0] uo_out, uio_out, uio_oe;
   always #20 if (clk_run) clk = ~clk;   // 25 MHz board clock
 
-`ifdef GL
-  tt_um_sense_playbench dut (.VPWR(1'b1), .VGND(1'b0), .ui_in(ui_in), .uo_out(uo_out), .uio_in(uio_in),
+`ifdef USE_POWER_PINS
+  supply1 vpwr;
+  supply0 vgnd;
+  tt_um_sense_playbench dut (.VPWR(vpwr), .VGND(vgnd), .ui_in(ui_in), .uo_out(uo_out), .uio_in(uio_in),
                              .uio_out(uio_out), .uio_oe(uio_oe), .ena(1'b1), .clk(clk), .rst_n(rst_n));
 `else
   tt_um_sense_playbench dut (.ui_in(ui_in), .uo_out(uo_out), .uio_in(uio_in), .uio_out(uio_out), .uio_oe(uio_oe),

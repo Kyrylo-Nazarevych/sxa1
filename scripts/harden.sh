@@ -46,5 +46,5 @@ NET=runs/wokwi/final/pnl/tt_um_sense_playbench.pnl.v
 python3 $W/scripts/netcheck.py $W/src $NET runs/wokwi | tee netcheck.txt
 python3 $W/scripts/placement.py runs/wokwi | tee placement.txt
 SD=""; [ "$PROBE" = 1 ] && SD=-DSP_PROBE
-cd $W && SIMDEFS=$SD SIMTAG=_$NAME bash scripts/sim.sh gl $PH $H/$NET
+cd $W && SIMDEFS=$SD SIMTAG=_$NAME bash scripts/sim.sh gl $PH $H/runs/wokwi/final/nl/tt_um_sense_playbench.nl.v
 cp out/sim_gl_p${PH}_$NAME.log $H/

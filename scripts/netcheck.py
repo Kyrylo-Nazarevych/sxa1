@@ -120,6 +120,7 @@ for (c, p), nn in fpins.items():
         fg_all[nn].add((c, p))
 
 split, extra_prot, multi = [], [], []
+n_readers = [0]
 inserted_types = defaultdict(int)
 for snet, members in sg.items():
     if snet.startswith("1'b") or snet.startswith("1'h"):
@@ -135,7 +136,12 @@ for snet, members in sg.items():
     fn = next(iter(fnets))
     # pins on the final net that do not belong to a source pin of this net
     src_all = {(c, p) for (c, p), nn in spins.items() if nn == snet}
-    extra = [(c, p) for (c, p) in fg_all.get(fn, ()) if (c, p) not in src_all]
+    # pins of synthesised logic (Yosys names _123_) are the read path of the structure (expected); anything else
+    # that was not in the source (resizer buffers, hold cells, diodes, tie cells) was inserted by the flow
+    new = [(c, p) for (c, p) in fg_all.get(fn, ()) if (c, p) not in src_all]
+    extra = [(c, p) for (c, p) in new if not re.fullmatch(r"_\d+_", c)]
+    if len(extra) < len(new):
+        n_readers[0] += 1
     if extra:
         extra_prot.append((snet, fn, extra))
         for c, p in extra:
@@ -148,7 +154,8 @@ for snet, members in sg.items():
 print(f"\nSource nets of hand cells split over several final nets: {len(split)}")
 for x in split[:10]:
     print("  SPLIT", x)
-print(f"Protected nets with pins added by the flow: {len(extra_prot)}")
+print(f"Protected nets read by synthesised logic (the read path, expected): {n_readers[0]}")
+print(f"Protected nets with cells inserted by the flow: {len(extra_prot)}")
 for snet, fn, extra in extra_prot[:30]:
     print(f"  {snet}: " + ", ".join(f"{c}.{p} ({fcells.get(c, '?')})" for c, p in extra[:6]))
 if inserted_types:

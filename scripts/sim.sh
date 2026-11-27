@@ -2,7 +2,8 @@
 # Simulation of tt_um_sense_playbench with Icarus Verilog.
 #   bash scripts/sim.sh behav <phase>            behavioural stand-ins of the special cells (SP_BEHAV)
 #   bash scripts/sim.sh cells <phase>            RTL with the PDK's functional cell models (rings in bypass)
-#   bash scripts/sim.sh gl    <phase> <netlist>  gate-level netlist (powered) with the PDK's functional models
+#   bash scripts/sim.sh gl    <phase> <netlist>  gate-level netlist (final/nl, unpowered: with power pins the flop
+#                                                primitives go to X at time 0 and the zero start below is lost)
 # Output: out/sim_<mode>_p<phase>.log, last line "TB RESULT: ..."
 MODE=${1:-behav}
 PH=${2:-1}
@@ -23,10 +24,14 @@ case $MODE in
   gl)    # v3: the counters have no reset.  The gate-level simulation starts every edge flop at 0 instead of X (as
          # the RTL's simulation-only initial blocks do): a copy of the PDK primitives with an initial value on the
          # udp_dff$P primitives.
-         awk '/^primitive sky130_fd_sc_hd__udp_dff\$P/ {f=1} f && /^ *reg Q;/ {print; print "    initial Q = 1'"'"'b0;"; f=0; next} {print}' \
-             $PDKV/primitives.v > $OUT/primitives_init0.v
-         iverilog -g2012 -o $BIN -DFUNCTIONAL -DSIM -DUNIT_DELAY=#1 -DUSE_POWER_PINS -DGL -DSP_PHASE=$PH $DEFS -s tb \
-           $OUT/primitives_init0.v $PDKV/sky130_fd_sc_hd.v $NET $ROOT/test/tb.v || exit 1 ;;
+         # (An initial value inside the UDP is not kept by Icarus; the functional flop models' UDP instance is
+         # replaced by a behavioural flop with an initial value instead.)
+         sed 's/sky130_fd_sc_hd__udp_dff\$P `UNIT_DELAY dff0 (buf_Q *, D, CLK *);/sp_dff_init0 dff0 (buf_Q, D, CLK);/' \
+             $PDKV/sky130_fd_sc_hd.v > $OUT/sky130_fd_sc_hd_init0.v
+         printf '`timescale 1ns / 1ps\nmodule sp_dff_init0 (output reg Q, input D, input CLK);\n  initial Q = 1%sb0;\n  always @(posedge CLK) Q <= #1 D;\nendmodule\n' "'" > $OUT/sp_dff_init0.v
+         grep -c sp_dff_init0 $OUT/sky130_fd_sc_hd_init0.v
+         iverilog -g2012 -o $BIN -DFUNCTIONAL -DSIM -DUNIT_DELAY=#1 -DGL -DSP_PHASE=$PH $DEFS -s tb $OUT/sp_dff_init0.v \
+           $PDKV/primitives.v $OUT/sky130_fd_sc_hd_init0.v $NET $ROOT/test/tb.v || exit 1 ;;
 esac
 START=$(date +%s)
 timeout 3600 vvp -n $BIN > $LOG 2>&1
