@@ -20,7 +20,7 @@
   "//": "Every hand-placed structure cell and net is named pk_* (src/sp_cells.v): the resizer may not resize, remove or buffer them.",
   "RSZ_DONT_TOUCH_RX": "pk_",
 
-  "//": "Linter off for the layout trial (rings, one-gate loops and multi-driver nets are intentional); lint is run separately.",
+  "//": "Linter off for the layout trial (rings, one-gate loops and multi-driver nets are intentional); not linted in this trial.",
   "RUN_LINTER": 0,
 
   "//": "Below: the Tiny Tapeout template's fixed settings, unchanged.",

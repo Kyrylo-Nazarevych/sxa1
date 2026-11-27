@@ -76,8 +76,13 @@ module tb;
   localparam E_NQH = (PH >= 2) ? 12 : 2;
   localparam E_NNH = (PH >= 2) ? 8 : 2;
   localparam E_NLEAK = (PH >= 3) ? 16 : 2;
-  localparam E_AGE = (PH >= 2), E_DL = (PH >= 2), E_LAT = (PH >= 3), E_LCMP = (PH >= 3), E_LW = (PH >= 3);
-  localparam E_CH = (PH >= 4), E_ODD = (PH >= 4);
+  `ifdef SP_PROBE
+  localparam PROBE = 1;
+`else
+  localparam PROBE = 0;
+`endif
+  localparam E_AGE = (PH >= 2), E_DL = (PH >= 2), E_LAT = (PH >= 3), E_LCMP = (PH >= 3) || PROBE, E_LW = (PH >= 3);
+  localparam E_CH = (PH >= 4), E_ODD = (PH >= 4) || PROBE;
   localparam [15:0] RMASK = (E_NR >= 16) ? 16'hFFFF : ((16'd1 << E_NR) - 1);
   localparam [11:0] QMASK = (E_NQH >= 12) ? 12'hFFF : ((12'd1 << E_NQH) - 1);
   localparam [7:0]  NMASK = (E_NNH >= 8) ? 8'hFF : ((8'd1 << E_NNH) - 1);
@@ -212,8 +217,8 @@ module tb;
       wr(8'h16, 8'h01); wr(8'h19, 8'h70);
       wr(8'h05, E_LW ? 8'd22 : 8'd1); wr(8'h06, E_ODD ? 8'd24 : 8'd1);
       wr(8'h03, 8'h02); repeat (300) @(posedge clk);
-      rd24(8'h20, va); check("A long-wire bypass", va, 24'd128);
-      rd24(8'h23, vb); check("B coupled ring bypass", vb, 24'd128);
+      rd24(8'h20, va); check("A long-wire bypass", va, E_LW ? 24'd128 : 24'd256);
+      rd24(8'h23, vb); check("B coupled ring bypass", vb, E_ODD ? 24'd128 : 24'd256);
       wr(8'h16, 8'h00); wr(8'h19, 8'h00);
     end
     wr(8'h0C, 8'h00); wr(8'h0D, 8'h00);

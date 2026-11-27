@@ -22,6 +22,9 @@ phase = sys.argv[4] if len(sys.argv) > 4 else None
 if phase is None and run:
     cfg = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(run))), "src", "config.json")).read()
     phase = re.search(r'SP_PHASE=(\d)', cfg).group(1)
+    probe = 'SP_PROBE' in cfg
+else:
+    probe = False
 phase = phase or "1"
 YOSYS = os.path.expanduser("~/oss-cad-suite/bin/yosys")
 
@@ -58,7 +61,7 @@ lib = subprocess.run("ls ~/ttsetup/pdk/ciel/sky130/versions/*/sky130A/libs.ref/s
                      "sky130_fd_sc_hd__tt_025C_1v80.lib | head -1", shell=True, capture_output=True,
                      text=True).stdout.strip()
 ys = f"""read_liberty -lib {lib}
-read_verilog -DSP_PHASE={phase} {src}/sp_cells.v {src}/sp_core.v {src}/tt_um_sense_playbench.v
+read_verilog -DSP_PHASE={phase} {'-DSP_PROBE' if probe else ''} {src}/sp_cells.v {src}/sp_core.v {src}/tt_um_sense_playbench.v
 hierarchy -check -top tt_um_sense_playbench
 proc
 flatten
