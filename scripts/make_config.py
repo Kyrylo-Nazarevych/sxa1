@@ -65,8 +65,10 @@ def write(path, fallback):
       " connection: the disconnected-pin checker would stop on them. Ignored for these two cells (synthesis never"
       " leaves their outputs dangling); scripts/netcheck.py checks the structures instead.")
     k("IGNORE_DISCONNECTED_MODULES", ["sky130_fd_sc_hd__inv_1", "sky130_fd_sc_hd__inv_8"])
-    c("Linter off: rings, one-gate loops and multi-driver nets are intentional.")
-    k("RUN_LINTER", 0)
+    c("Linter on, so that the platform's build finds its log (its 'Linter output' step fails when there is none). Its findings are reported, not fatal: rings, one-gate loops and multi-driver nets are intentional.")
+    k("RUN_LINTER", 1)
+    k("LINTER_INCLUDE_PDK_MODELS", 1)
+    k("ERROR_ON_LINTER_ERRORS", False)
     c("Steered placement (scripts/manual_place.py, v5 method): ring 0 (inverter) kept where global placement puts it,"
       " the NAND4 ring 2 and NOR4 ring 6 cells interleaved beside its cells; heater groups near / mid / far. Coordinates"
       " from the global placement (step 24) of run " + os.environ.get("GPL_RUN", "(fixed block)") + ".")
