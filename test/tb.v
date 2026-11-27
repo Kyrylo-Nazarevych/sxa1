@@ -190,29 +190,30 @@ module tb;
     check("raw B rises (/32)", div_b_rises, 1024 / 32);
 
     // ------------------------------------------------------------ 4. ring bypass: every ring is a path of known count
+    // (bypass source = board clock / 2: a 2^8-cycle gate gives 128)
     wr(8'h0C, 8'hFF); wr(8'h0D, 8'hFF);
     wr(8'h04, 8'd8);
     for (n = 0; n < E_NR; n = n + 2) begin
       wr(8'h05, 8'd2 + n); wr(8'h06, 8'd3 + n);
       wr(8'h03, 8'h02);
       repeat (300) @(posedge clk);
-      rd24(8'h20, va); check("A ring bypass 2^8", {n[7:0], va}, {n[7:0], 24'd256});
-      rd24(8'h23, vb); check("B ring bypass 2^8", {n[7:0], vb}, {n[7:0], 24'd256});
+      rd24(8'h20, va); check("A ring bypass 2^8", {n[7:0], va}, {n[7:0], 24'd128});
+      rd24(8'h23, vb); check("B ring bypass 2^8", {n[7:0], vb}, {n[7:0], 24'd128});
     end
     if (E_AGE) begin
       wr(8'h0E, 8'h0F);
       wr(8'h05, 8'd18); wr(8'h06, 8'd21);
       wr(8'h03, 8'h02); repeat (300) @(posedge clk);
-      rd24(8'h20, va); check("A ageing ring bypass", va, 24'd256);
-      rd24(8'h23, vb); check("B ageing ring bypass", vb, 24'd256);
+      rd24(8'h20, va); check("A ageing ring bypass", va, 24'd128);
+      rd24(8'h23, vb); check("B ageing ring bypass", vb, 24'd128);
       wr(8'h0E, 8'h00);
     end
     if (E_LW || E_ODD) begin
       wr(8'h16, 8'h01); wr(8'h19, 8'h70);
       wr(8'h05, E_LW ? 8'd22 : 8'd1); wr(8'h06, E_ODD ? 8'd24 : 8'd1);
       wr(8'h03, 8'h02); repeat (300) @(posedge clk);
-      rd24(8'h20, va); check("A long-wire bypass", va, 24'd256);
-      rd24(8'h23, vb); check("B coupled ring bypass", vb, 24'd256);
+      rd24(8'h20, va); check("A long-wire bypass", va, 24'd128);
+      rd24(8'h23, vb); check("B coupled ring bypass", vb, 24'd128);
       wr(8'h16, 8'h00); wr(8'h19, 8'h00);
     end
     wr(8'h0C, 8'h00); wr(8'h0D, 8'h00);

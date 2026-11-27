@@ -177,7 +177,7 @@ module sp_ringset #(
 ) (
     input  wire [15:0] en,
     input  wire        byp,
-    input  wire        clk,
+    input  wire        bsrc,
     output wire [15:0] osc
 );
   genvar r;
@@ -185,7 +185,7 @@ module sp_ringset #(
     for (r = 0; r < 16; r = r + 1) begin : g_r
       if (r < NR) begin : g_on
         sp_ring #(.TYPE(TYPES[r*4+:4]), .N(LENS[r*5+:5]), .PERIOD_PS(PERIODS[r*16+:16])) u_ring (
-            .en(en[r]), .byp(byp), .clk(clk), .osc(osc[r]));
+            .en(en[r]), .byp(byp), .bsrc(bsrc), .osc(osc[r]));
       end else begin : g_off
         assign osc[r] = 1'b0;
       end
@@ -198,13 +198,13 @@ module sp_ageset #(
 ) (
     input  wire [3:0] en,
     input  wire       byp,
-    input  wire       clk,
+    input  wire       bsrc,
     output wire [3:0] osc
 );
   genvar r;
   generate
     for (r = 0; r < 4; r = r + 1) begin : g_r
-      sp_ring #(.TYPE(0), .N(N), .PERIOD_PS(4000 + 10 * r)) u_ring (.en(en[r]), .byp(byp), .clk(clk), .osc(osc[r]));
+      sp_ring #(.TYPE(0), .N(N), .PERIOD_PS(4000 + 10 * r)) u_ring (.en(en[r]), .byp(byp), .bsrc(bsrc), .osc(osc[r]));
     end
   endgenerate
 endmodule
@@ -232,12 +232,13 @@ module sp_nheats #(
 ) (
     input wire [7:0] en,
     input wire       byp,
+    input wire       bsrc,
     input wire       clk
 );
   genvar u;
   generate
     for (u = 0; u < NU; u = u + 1) begin : g_u
-      sp_nheat #(.NS(NS), .NF(NF)) u_nh (.en(en[u]), .byp(byp), .clk(clk));
+      sp_nheat #(.NS(NS), .NF(NF)) u_nh (.en(en[u]), .byp(byp), .bsrc(bsrc), .clk(clk));
     end
   endgenerate
   wire _unused = &{1'b0, en};
@@ -438,6 +439,7 @@ module sp_core #(
   wire stream  = ctrl[1];
   wire freerun = ctrl[2];
   wire byp     = ctrl[3];
+  reg  tog, bsrc;    // clk/2 toggles (aggressors; ring bypass source), defined below
 
   sp_wdog u_wdog (.clk(clk), .rst(rst), .kick(wr_ev), .cfg(wdcfg), .hit(wd_hit));
 
@@ -487,11 +489,11 @@ module sp_core #(
 
   // ------------------------------------------------------------------ structures
   sp_ringset #(.NR(NR), .TYPES(RTYPES), .LENS(RLENS), .PERIODS(RPER)) u_rings (
-      .en(ring_en), .byp(byp), .clk(clk), .osc(osc_r));
+      .en(ring_en), .byp(byp), .bsrc(bsrc), .osc(osc_r));
 
   generate
     if (EN_AGE) begin : g_age
-      sp_ageset #(.N(AGE_N)) u_age (.en(age_en), .byp(byp), .clk(clk), .osc(osc_age));
+      sp_ageset #(.N(AGE_N)) u_age (.en(age_en), .byp(byp), .bsrc(bsrc), .osc(osc_age));
     end else begin : g_noage
       assign osc_age = 4'd0;
     end
@@ -501,12 +503,13 @@ module sp_core #(
     sp_qheats #(.NU(NQH), .NC(QH_NC), .SIZE(QH_SIZE)) u_qheat (.en(qheat & {12{~byp}}));  // BYP stops every free-running loop
   end
   if (NNH > 0) begin : g_nh
-    sp_nheats #(.NU(NNH), .NS(NH_NS), .NF(NH_NF)) u_nheat (.en(nheat), .byp(byp), .clk(clk));
+    sp_nheats #(.NU(NNH), .NS(NH_NS), .NF(NH_NF)) u_nheat (.en(nheat), .byp(byp), .bsrc(bsrc), .clk(clk));
   end
 
-  // toggle at clk/2 for aggressors
-  reg tog;
+  // toggle at clk/2 for aggressors, and a second one on the falling edge as the ring bypass source (the clock
+  // net itself must not enter the rings: CTS failed on that)
   always @(posedge clk) tog <= rst ? 1'b0 : ~tog;
+  always @(negedge clk) bsrc <= rst ? 1'b0 : ~bsrc;
 
   wire [63:0] leak_q;
   sp_leakarr #(.NPV(NLEAK), .DECAY_NS(LEAK_DECAY_NS)) u_leak (
@@ -529,7 +532,7 @@ module sp_core #(
       assign lc_q = 1'b0;
     end
     if (EN_LW) begin : g_lw
-      sp_lwire u_lwire (.en(lwire[0]), .byp(byp), .clk(clk), .mode(lwire[2:1]), .tog(tog), .osc(osc_lw));
+      sp_lwire u_lwire (.en(lwire[0]), .byp(byp), .bsrc(bsrc), .mode(lwire[2:1]), .tog(tog), .osc(osc_lw));
     end else begin : g_nolw
       assign osc_lw = 1'b0;
     end
@@ -546,7 +549,7 @@ module sp_core #(
   generate
     if (EN_ODD) begin : g_odd
       sp_odd u_odd (.fen(odd[0]), .fa(odd[1]), .fb(odd[2]), .ten(odd[3] & ~byp), .xen(odd[4]), .yen(odd[5]), .ce(odd[6]),
-                    .byp(byp), .clk(clk), .fight_q(fight_q), .thr_q(thr_q), .oscx(osc_x), .oscy(osc_y));
+                    .byp(byp), .bsrc(bsrc), .fight_q(fight_q), .thr_q(thr_q), .oscx(osc_x), .oscy(osc_y));
     end else begin : g_noodd
       assign fight_q = 1'b0;
       assign thr_q   = 1'b0;

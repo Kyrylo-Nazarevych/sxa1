@@ -27,13 +27,15 @@
 // N: stages after the head.  For inverting types N must be even (head + N = odd number of inversions), for the
 //    delay types any N (the head is the only inversion), for the self-timed ring a multiple of 4.
 //
-// Head: mux2i_1, Y = !(S ? A1 : A0), A0 = ring feedback, A1 = clk & byp, S = !(en & !byp).
+// Head: mux2i_1, Y = !(S ? A1 : A0), A0 = ring feedback, A1 = bsrc & byp, S = !(en & !byp).
 //   en = 0, byp = 0: S = 1, A1 = 0 -> head output 1, ring static.
 //   en = 1, byp = 0: S = 0 -> head inverts the feedback: the ring runs.
-//   byp = 1        : head output = !clk, the loop is open and the ring is a delay line driven by the clock; its
-//                    output is !clk delayed (every type has an even number of inversions after the head).
+//   byp = 1        : head output = !bsrc, the loop is open and the ring is a delay line driven by bsrc (board
+//                    clock / 2, toggled on the falling clock edge); its output is !bsrc delayed (every type has an
+//                    even number of inversions after the head).  The clock net itself never enters a ring: CTS
+//                    stopped with an internal error when it did (first skeleton build).
 // Self-timed ring (TYPE 9): no head; en & !byp releases the stages from their initial pattern 1100 1100 ...,
-//   and in bypass the ring is held in that pattern and its output is replaced by !clk (a mux after the output
+//   and in bypass the ring is held in that pattern and its output is replaced by !bsrc (a mux after the output
 //   buffer), so no loop runs in a zero-delay simulation.
 // ---------------------------------------------------------------------------------------------------------------
 module sp_ring #(
@@ -44,7 +46,7 @@ module sp_ring #(
 ) (
     input  wire en,
     input  wire byp,
-    input  wire clk,
+    input  wire bsrc,    // bypass source: board clock / 2 from a flop (never the clock net itself: CTS)
     output wire osc
 );
 `ifdef SP_BEHAV
@@ -60,7 +62,7 @@ module sp_ring #(
       @(posedge run);
     end
   end
-  assign osc = OUT ? (byp ? ~clk : ro) : 1'b0;
+  assign osc = OUT ? (byp ? ~bsrc : ro) : 1'b0;
 `else
   genvar i;
   generate
@@ -84,7 +86,7 @@ module sp_ring #(
       wire ro;
       if (OUT) begin : g_o
         (* keep *) sky130_fd_sc_hd__buf_1 u_ob (.A(pk_s[0]), .X(ro));
-        assign osc = byp ? ~clk : ro;
+        assign osc = byp ? ~bsrc : ro;
       end else begin : g_no
         assign osc = 1'b0;
       end
@@ -92,7 +94,7 @@ module sp_ring #(
       wire pk_s, pk_a1;
       wire [N:0] pk_n;
       (* keep *) sky130_fd_sc_hd__nand2b_1 u_sn (.A_N(byp), .B(en), .Y(pk_s));
-      (* keep *) sky130_fd_sc_hd__and2_1   u_ba (.A(clk), .B(byp), .X(pk_a1));
+      (* keep *) sky130_fd_sc_hd__and2_1   u_ba (.A(bsrc), .B(byp), .X(pk_a1));
       (* keep *) sky130_fd_sc_hd__mux2i_1  pk_hd (.A0(pk_n[N]), .A1(pk_a1), .S(pk_s), .Y(pk_n[0]));
       wire pk_one, pk_zero;
       if (TYPE == 7 || TYPE == 8 || TYPE == 10) begin : g_tie
@@ -184,10 +186,11 @@ module sp_nheat #(
 ) (
     input wire en,
     input wire byp,
+    input wire bsrc,
     input wire clk
 );
   wire _unused_osc;
-  sp_ring #(.TYPE(13), .N(NS), .PERIOD_PS(600), .OUT(0)) u_r (.en(en), .byp(byp), .clk(clk), .osc(_unused_osc));
+  sp_ring #(.TYPE(13), .N(NS), .PERIOD_PS(600), .OUT(0)) u_r (.en(en), .byp(byp), .bsrc(bsrc), .osc(_unused_osc));
 `ifdef SP_BEHAV
   reg [NF-1:0] t;
   initial t = {NF{1'b1}};
@@ -404,12 +407,12 @@ module sp_lwire #(
 ) (
     input  wire       en,
     input  wire       byp,
-    input  wire       clk,
+    input  wire       bsrc,
     input  wire [1:0] mode,
     input  wire       tog,
     output wire       osc
 );
-  sp_ring #(.TYPE(0), .N(N), .PERIOD_PS(3100)) u_v (.en(en), .byp(byp), .clk(clk), .osc(osc));
+  sp_ring #(.TYPE(0), .N(N), .PERIOD_PS(3100)) u_v (.en(en), .byp(byp), .bsrc(bsrc), .osc(osc));
   wire aggr = mode[1] ? (tog ^ mode[0]) : mode[0];
 `ifndef SP_BEHAV
   wire pk_aw0, pk_aw1;
@@ -487,7 +490,7 @@ module sp_odd (
     input  wire yen,
     input  wire ce,
     input  wire byp,
-    input  wire clk,
+    input  wire bsrc,
     output wire fight_q,
     output wire thr_q,
     output wire oscx,
@@ -497,8 +500,8 @@ module sp_odd (
   assign fight_q = fen ? ((fa == fb) ? fa : 1'bx) : 1'bx;
   assign thr_q   = ten ? 1'bx : 1'b1;
   wire _unused = ce;
-  sp_ring #(.TYPE(0), .N(6), .PERIOD_PS(2900)) u_x (.en(xen), .byp(byp), .clk(clk), .osc(oscx));
-  sp_ring #(.TYPE(0), .N(6), .PERIOD_PS(3000)) u_y (.en(yen), .byp(byp), .clk(clk), .osc(oscy));
+  sp_ring #(.TYPE(0), .N(6), .PERIOD_PS(2900)) u_x (.en(xen), .byp(byp), .bsrc(bsrc), .osc(oscx));
+  sp_ring #(.TYPE(0), .N(6), .PERIOD_PS(3000)) u_y (.en(yen), .byp(byp), .bsrc(bsrc), .osc(oscy));
 `else
   // fighting drivers
   wire pk_fe, pk_fan, pk_fbn, pk_fn, frn;
@@ -521,10 +524,10 @@ module sp_odd (
   wire pk_sx, pk_ax, pk_sy, pk_ay;
   wire [6:0] pk_x, pk_y;
   (* keep *) sky130_fd_sc_hd__nand2b_1 u_snx (.A_N(byp), .B(xen), .Y(pk_sx));
-  (* keep *) sky130_fd_sc_hd__and2_1   u_bax (.A(clk), .B(byp), .X(pk_ax));
+  (* keep *) sky130_fd_sc_hd__and2_1   u_bax (.A(bsrc), .B(byp), .X(pk_ax));
   (* keep *) sky130_fd_sc_hd__mux2i_1  pk_hx (.A0(pk_x[6]), .A1(pk_ax), .S(pk_sx), .Y(pk_x[0]));
   (* keep *) sky130_fd_sc_hd__nand2b_1 u_sny (.A_N(byp), .B(yen), .Y(pk_sy));
-  (* keep *) sky130_fd_sc_hd__and2_1   u_bay (.A(clk), .B(byp), .X(pk_ay));
+  (* keep *) sky130_fd_sc_hd__and2_1   u_bay (.A(bsrc), .B(byp), .X(pk_ay));
   (* keep *) sky130_fd_sc_hd__mux2i_1  pk_hy (.A0(pk_y[6]), .A1(pk_ay), .S(pk_sy), .Y(pk_y[0]));
   genvar i;
   generate
