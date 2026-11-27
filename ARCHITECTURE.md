@@ -1,8 +1,8 @@
-# Sensor playbench tile: architecture and build plan
+# SXA-1, Standard-cell Sensor eXploration Array: architecture and build plan
 
-Working name `tile-sense`. One Tiny Tapeout SKY130 1x1 tile (161 × 111.52 µm), standard cells only. **Version 3**, by the lead, 27 Nov 2026. **Section 15 at the end overrides sections 4, 7, 8 and 12 where they differ**: the first synthesis showed the read-out of section 4 to be three times larger than estimated, so it is slimmed there. Sections 6 and 13 hold the circuit-simulation results.
+Earlier working name `tile-sense`. One Tiny Tapeout SKY130 1x1 tile (161 × 111.52 µm), standard cells only. **Version 3**, by the lead, 27 Nov 2026. **Section 15 at the end overrides sections 4, 7, 8 and 12 where they differ**: the first synthesis showed the read-out of section 4 to be three times larger than estimated, so it is slimmed there. Sections 6 and 13 hold the circuit-simulation results.
 
-Evidence labels: **(VERIFIED)** = checked today in the named source; **(ESTIMATED)** = reasoned, basis given; **(DON'T KNOW)** = open, with what settles it. Research background: `..\reports\Standard cell sensor playbench.md`.
+Evidence labels: **(VERIFIED)** = checked today in the named source; **(ESTIMATED)** = reasoned, basis given; **(DON'T KNOW)** = open, with what settles it. Research background: `studies\sensor-research\reports\Standard cell sensor research.md` (local folder, not in the repository).
 
 ## 1. What the chip is for
 

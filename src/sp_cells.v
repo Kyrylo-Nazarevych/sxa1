@@ -1,4 +1,4 @@
-// sp_cells.v - the special structures of the sensor playbench (ARCHITECTURE.md section 6 and 7).
+// sp_cells.v - the special structures of SXA-1 (ARCHITECTURE.md section 6 and 7).
 //
 // Every structure is built from hand-instantiated sky130_fd_sc_hd cells marked (* keep *).
 // Naming rule for the layout flow (RSZ_DONT_TOUCH_RX = "pk_"):

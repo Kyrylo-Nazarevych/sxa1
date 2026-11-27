@@ -1,6 +1,6 @@
 # Tiny Tapeout project information
 project:
-  title:        "tile-sense sensor playbench"      # Project title
+  title:        "SXA-1 standard-cell sensor exploration array"      # Project title
   author:       "Kyrylo Nazarevych"      # Your name (the owner will confirm the final list)
   discord:      ""      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
   description:  "Ring oscillators, leaky nodes, latches, heaters and a delay-line sampler with a counter read-out: experiments on what standard cells sense"      # One line description of what your project does

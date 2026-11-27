@@ -1,4 +1,4 @@
-// tt_um_kyrylo_nazarevych_sense - Tiny Tapeout top of the sensor playbench "tile-sense" (ARCHITECTURE.md,
+// tt_um_kyrylo_nazarevych_sense - Tiny Tapeout top of SXA-1, the Standard-cell Sensor eXploration Array (ARCHITECTURE.md,
 // version 3).  Pin and configuration-chain map: docs/REGISTERS.md.
 // The build phase (section 15) is chosen with the define SP_PHASE (1 read-out skeleton, 2 Class A, 3 A + B,
 // 4 A + B + C); default 4.  Every block can also be switched individually through the parameters of sp_core.

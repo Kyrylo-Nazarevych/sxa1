@@ -9,7 +9,7 @@ You can also include images in this folder and reference them in the markdown. E
 
 ## How it works
 
-tile-sense is a bench of small experiments built from ordinary standard cells, to find out what such cells sense:
+SXA-1 (Standard-cell Sensor eXploration Array) is a set of small experiments built from ordinary standard cells, to find out what such cells sense:
 temperature, supply voltage, heat made on the chip itself, neighbouring activity and time. It holds 16 ring
 oscillators of different cell types, 4 ageing rings, a long-wire ring with aggressor wires and a Galois ring;
 48 floating ("leaky") nodes in four variants; 40 latches that resolve by

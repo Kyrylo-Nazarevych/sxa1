@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SKY130 HD standard-cell structure characterisation for tile-sense (ngspice).
+"""SKY130 HD standard-cell structure characterisation for SXA-1 (ngspice).
 
 Usage on the rented machine:  python3 sp.py <item> [...]
 items: prep pilot rings leakring leaky heat latch delay counter comp plots

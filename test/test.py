@@ -1,4 +1,4 @@
-# cocotb test of tt_um_kyrylo_nazarevych_sense ("tile-sense" sensor playbench), through its pins, in RTL and at gate
+# cocotb test of tt_um_kyrylo_nazarevych_sense (SXA-1, Standard-cell Sensor eXploration Array), through its pins, in RTL and at gate
 # level, as the platform's CI runs it (test/Makefile; GATES=yes for the gate-level run).  It covers what the
 # self-checking Verilog testbench test/tb_selfcheck.v covers, plus the reset state (test_reset_state) and, at gate
 # level, that every flop is known after the reset (test_flops_known).  Pin and chain map: docs/REGISTERS.md.

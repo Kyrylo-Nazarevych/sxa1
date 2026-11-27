@@ -1,4 +1,4 @@
-# tile-sense timing constraints: the flow's own (LibreLane base.sdc) plus two exceptions.
+# SXA-1 timing constraints: the flow's own (LibreLane base.sdc) plus two exceptions.
 # 1. Tri-state enable arcs TE -> Z of einvp_1 are disabled (as on BPX-1): the leaky-node writers are enabled by a
 #    register for many cycles and the node is read only after the write; the ring and coupling einvp_1 have TE tied.
 # 2. The delay-line sampler's capture flops (u_cap) sample a deliberately unknown edge position: false paths.

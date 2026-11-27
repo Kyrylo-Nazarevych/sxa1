@@ -1,6 +1,6 @@
 ![](../../workflows/gds/badge.svg) ![](../../workflows/docs/badge.svg) ![](../../workflows/test/badge.svg)
 
-# tile-sense: a sensor playbench on one Tiny Tapeout tile (SKY130, 1×1)
+# SXA-1: Standard-cell Sensor eXploration Array (Tiny Tapeout, SKY130, 1×1 tile)
 
 A test chip full of small structures built from ordinary standard cells that react to their surroundings, behind a
 deliberately small read-out. Nothing on it is a finished sensor. The point is to measure, on real silicon, how each

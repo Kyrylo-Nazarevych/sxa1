@@ -4,7 +4,7 @@
 NAME=${1:-v4}
 TAG=${2:-v4}
 H=~/tile-sense-harden/$NAME
-R="/mnt/c/Users/Kyrylo/Desktop/Claude Folder/tile-sense/results"
+R="/mnt/c/Users/Kyrylo/Desktop/Claude Folder/SXA-1 sensor chip/results"
 W=~/tile-sense-work
 {
   echo "# Layout run $NAME (LibreLane $(grep -o '"librelane_version": "[^"]*"' $H/runs/wokwi/resolved.json | cut -d'"' -f4) via tt-support-tools), $(date)"

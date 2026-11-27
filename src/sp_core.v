@@ -1,4 +1,4 @@
-// sp_core.v - read-out and block assembly of the sensor playbench, architecture version 3 (ARCHITECTURE.md
+// sp_core.v - read-out and block assembly of SXA-1, architecture version 3 (ARCHITECTURE.md
 // section 15 and 15a).  Pin and configuration-chain map: docs/REGISTERS.md.
 // Build phases (section 15): 1 read-out + 4 rings + 2 quiet / 2 noisy heater units + 8 leaky nodes + beat flop;
 // 2 all Class A; 3 + Class B; 4 + Class C (chaotic network, Galois ring, oddities, bit-statistics mode).

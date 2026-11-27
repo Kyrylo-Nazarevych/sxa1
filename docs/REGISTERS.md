@@ -1,4 +1,4 @@
-# tile-sense: pin and configuration-chain map (architecture version 3, submission build v5)
+# SXA-1: pin and configuration-chain map (architecture version 3, submission build v5)
 
 Version 3 has no registers in the version-1 sense: pins are the direct controls, one serial chain holds the
 settings, and one read multiplexer, addressed straight from the input pins, puts any byte on `uo_out`.

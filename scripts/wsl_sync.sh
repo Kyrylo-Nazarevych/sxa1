@@ -1,7 +1,7 @@
 #!/bin/bash
 # Mirror the Windows project folder into WSL (~/tile-sense-work) so that the tools run on a path without spaces.
-#   wsl.exe -d Ubuntu -- bash "/mnt/c/Users/Kyrylo/Desktop/Claude Folder/tile-sense/scripts/wsl_sync.sh"
-SRC="/mnt/c/Users/Kyrylo/Desktop/Claude Folder/tile-sense"
+#   wsl.exe -d Ubuntu -- bash "/mnt/c/Users/Kyrylo/Desktop/Claude Folder/SXA-1 sensor chip/scripts/wsl_sync.sh"
+SRC="/mnt/c/Users/Kyrylo/Desktop/Claude Folder/SXA-1 sensor chip"
 DST=~/tile-sense-work
 mkdir -p $DST
 for d in src test scripts docs .github; do
