@@ -55,7 +55,9 @@ PRB_PER = [300 + 200 * k for k in range(4)]   # behavioural ring periods of the 
 SRC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src")
 # v7: ageing rings built = the top module's SP_NAGE default (4: both pairs as in v6; 2: pair 0/1 only)
 with open(os.path.join(SRC_DIR, "tt_um_kyrylo_nazarevych_sense.v")) as _f:
-    NAGE = int(re.search(r"`define\s+SP_NAGE\s+(\d+)", _f.read()).group(1))
+    _top = _f.read()
+NAGE = int(re.search(r"`define\s+SP_NAGE\s+(\d+)", _top).group(1))
+HOLD = int(re.search(r"`define\s+SP_HOLD\s+(\d+)", _top).group(1))   # v7: DL_HOLD built (default 0: area)
 NR = 14               # v7: rings 0-13 (14 and 15 removed)
 # counter codes of structures that are not built (count 0): rings 14 / 15 (16, 17), ageing rings >= NAGE
 GONE_SRC = {16, 17} | {18 + r for r in range(NAGE, 4)}
@@ -1422,12 +1424,12 @@ async def test_structure(dut):
         st = [t for n, t in cm.items() if re.search(rf"u_age\.g_r\[{r}\]\.u_ring\.g_conv\.g_st\[\d+\]\..*pk_c$", n)]
         c.eq(f"ageing ring {r}", (sorted(set(st)), len(st)), (["inv_1"], 18) if r < NAGE else ([], 0))
     # v7 side-channel target: R (8 dfrtp_1), the key stage (8 xor2), two S-boxes of 13 cells, the amplifier
-    # (8 and2_4 + 8 inv_1 loads) and the clock gate (function and loads of every net: scripts/netcheck.py)
+    # (8 and2_4 + 8 inv_2 loads) and the clock gate (function and loads of every net: scripts/netcheck.py)
     tp = r"u_tgt\."
     if any(re.search(tp, n) for n in cm):
         for what, pat, exp in (("R flops", r"g_r\[\d\]\.pk_r$", (["dfrtp_1"], 8)),
                                ("amplifier drivers", r"g_r\[\d\]\.pk_ad$", (["and2_4"], 8)),
-                               ("amplifier dummy loads", r"g_r\[\d\]\.pk_al$", (["inv_1"], 8)),
+                               ("amplifier dummy loads", r"g_r\[\d\]\.pk_al$", (["inv_2"], 8)),
                                ("key stage", r"g_k\[\d\]\.g_t\.u_kx$", (["xor2"], 8)),
                                ("clock gate", r"u_icg\.u_icg$", (["dlclkp_1"], 1))):
             got = [re.sub(r"_\d+$", "", t) if what == "key stage" else t for n, t in cm.items() if re.search(tp + pat, n)]
@@ -1663,11 +1665,22 @@ async def test_dl_hold(dut):
     shifts the address is RADDR again, so the read-back works.  RTL: with the 18-cell pre-delay the behavioural line
     reaches taps 0-14, so byte 8 differs from bytes 7 and 9 and the held byte is identified (bytes 7 and 9 carry the
     same two patterns, a clock apart).  Gate level and cell models: unit delays, every tap reached, the three bytes
-    alike: only the hold itself is checked."""
+    alike: only the hold itself is checked.  In a build without DL_HOLD (the top's SP_HOLD = 0, the submitted v7
+    build) the test checks instead that chain bits 61 and 62 have no effect on the read address."""
     h, _ = await start(dut)
     c = Chk(dut, "DL_HOLD")
     if await co_present(h):
         dut._log.warning("SP_CHAOS_ODD build: no DL_HOLD, nothing to check")
+        c.done()
+        return
+    if not HOLD:
+        # not built (the top's SP_HOLD = 0): bits 61 and 62 must have no effect on the read address
+        dut._log.warning("DL_HOLD not built (SP_HOLD = 0): checked that chain bits 61 and 62 have no effect")
+        for hv in (1, 2, 3):
+            await h.shift_cfg(fld(fld(0, F_BYP, 1, 1), F_HOLD, 2, hv))
+            c.eq(f"bits 62:61 = {hv}: RADDR 0 still reads the identity", await h.rd(R_ID), 0x53)
+            c.eq(f"bits 62:61 = {hv}: RADDR 1 still reads the version", (await h.rd(R_VER) or 0) & 0xF0, VER_BASE)
+        await h.shift_cfg(0)
         c.done()
         return
     base = fld(fld(fld(0, F_BYP, 1, 1), F_DLEN, 1, 1), F_DLHI, 1, 1)

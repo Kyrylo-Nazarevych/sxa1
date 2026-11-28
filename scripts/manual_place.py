@@ -18,10 +18,11 @@ mid and far from it; noisy group 0 near, group 1 far.
    row, orientation N.  Measured alternatives (orientation kept, adjacent rows, legal positions of step 28 or 30)
    did not bring ring 0 and ring 2 closer than 8.5 um: see the report of the v5 round.
      without gpl=: the v3/v4 fixed block at (14, 8).
-   v7, tgt=<DEF> (global placement of a v7 run without target steering): the side-channel target's R flops and leak
-   amplifier drivers go beside the delay line's first pre-delay cells (where the launched edge is during the first
-   nanoseconds after the rising edge, when R switches: ARCHITECTURE.md section 19), and the amplifier's eight dummy
-   loads to the far side of the core, so that each amplifier wire is long (the leak amplifier's load)."""
+   v7, tgt=<DEF> (global placement of a v7 run of the same netlist): the side-channel target's eight amplifier dummy
+   loads go about 110 um from the amplifier drivers, so that each amplifier wire is long (the leak amplifier's load);
+   the target itself stays where global placement puts it.  With tgtblock as well, the whole target is first moved
+   in one block as close to the delay line's start as the thermometer-pair area allows (self-listening,
+   ARCHITECTURE.md section 19); tried in the v7 round and not used, because the thermometer pair moved apart."""
 import json, re, sys
 
 phase = int(sys.argv[1]) if len(sys.argv) > 1 else 4
@@ -125,19 +126,39 @@ if TGT:
     clamp = lambda x, y: (min(XMAX, max(XMIN, x)), min(YMAX, max(YMIN, y)))
     T = "u_core.g_tgt.u_tgt."
     # The delay line starts inside the steered thermometer-pair area (rings 0, 2, 6) in this floorplan; the target
-    # goes as close as it can without entering it: from 2 um right of the steered ring cells, in the two rows above
-    # and the two below the row of pre-delay cells 6-11 (so two of its rows share that row's supply rails), 2 bits
-    # per row (bit i in row i // 2), each R flop (about 9 um wide) with its amplifier driver beside it
-    ring_x = [p["location"][0] for n, p in pl.items() if ".u_rings.g_r[" in n]
-    xs = max([dx] + [x + 2.0 for x in ring_x])
-    ry0 = round((sum(p[1] for p in d1) / len(d1)) / 2.72) * 2.72        # row of pre-delay cells 6-11
-    rows = [-2 * 2.72, -2.72, 2.72, 2 * 2.72]
+    # goes as close as it can without entering it: a block from 2 um right of the steered ring cells, around the row
+    # of pre-delay cells 6-11 (row 0).  Rows -2, -1, +1, +2: R flops (about 9 um wide) each with its amplifier driver,
+    # 2 bits per row (bit i in row [-2, -1, 1, 2][i // 2]; rows -1 and +1 share row 0's supply rails), then the reset
+    # buffer, amplifier-enable buffer, clock gate and tie; rows -3 / -4: S-box 0, row -5: its key stage; rows +3 / +4
+    # and +5: S-box 1 and its key stage.  The whole target sits together, so only the amplifier wires are long.
+    R = 2.72
+    if "tgtblock" in sys.argv[2:]:
+        # block steering (tried in the v7 round, not used: it pushed the thermometer pair apart, see
+        # ARCHITECTURE.md section 19)
+        ring_x = [p["location"][0] for n, p in pl.items() if ".u_rings.g_r[" in n]
+        xs = max([dx] + [x + 2.0 for x in ring_x])
+        ry0 = round((sum(p[1] for p in d1) / len(d1)) / R) * R          # row of pre-delay cells 6-11
+        rows = [-2 * R, -R, R, 2 * R]
+        for i in range(8):
+            x0 = xs + 13.0 * (i % 2)
+            pl[T + f"g_r[{i}].pk_r"] = loc(*clamp(x0, ry0 + rows[i // 2]))
+            pl[T + f"g_r[{i}].pk_ad"] = loc(*clamp(x0 + 9.5, ry0 + rows[i // 2]))
+        for k, (n, r) in enumerate((("u_rb", -R), ("u_icg.u_icg", R), ("u_ae", -2 * R), ("pk_tie", 2 * R))):
+            pl[T + n] = loc(*clamp(xs + 27.0, ry0 + r))
+        for s, sgn in ((0, -1), (1, 1)):
+            for g in range(13):
+                pl[T + f"g_s[{s}].u_sb.pk_g{g + 1}"] = loc(*clamp(xs + 3.8 * (g % 7), ry0 + sgn * (3 + g // 7) * R))
+            for j in range(4):
+                pl[T + f"g_k[{4 * s + j}].g_t.u_kx"] = loc(*clamp(xs + 4.0 * j, ry0 + sgn * 5 * R))
+        ax, ay = xs + 9.5, ry0
+    else:
+        # default: the target stays where global placement puts it; only its dummy loads are steered
+        ad = [tpos[T + f"g_r[{i}].pk_ad"] for i in range(8)]
+        ax, ay = sum(p[0] for p in ad) / 8, sum(p[1] for p in ad) / 8
+    # dummy loads: about 110 um from the amplifier drivers in x (towards the core's other side), spread in y, so
+    # that each amplifier wire is about 110 um or longer
+    fx = ax - 110.0 if ax > (XMIN + XMAX) / 2 else ax + 110.0
+    y0 = min(YMAX - 7 * R, max(YMIN, ay - 3.5 * R))
     for i in range(8):
-        x0 = xs + 13.0 * (i % 2)
-        pl[T + f"g_r[{i}].pk_r"] = loc(*clamp(x0, ry0 + rows[i // 2]))
-        pl[T + f"g_r[{i}].pk_ad"] = loc(*clamp(x0 + 9.5, ry0 + rows[i // 2]))
-    # dummy loads: on the far side of the core in x (mirror of the target about the core's middle), spread in y
-    fx = XMAX - 6.0 if dx < (XMIN + XMAX) / 2 else XMIN + 6.0
-    for i in range(8):
-        pl[T + f"g_r[{i}].pk_al"] = loc(*clamp(fx, dy - 4 * 2.72 + i * 2.72))
+        pl[T + f"g_r[{i}].pk_al"] = loc(*clamp(fx, y0 + i * R))
 json.dump({"MANUAL_GLOBAL_PLACEMENTS": pl}, sys.stdout, indent=1)

@@ -2,15 +2,15 @@
 """Area table of the version-7 design per block against version 6, from the Yosys stat -json files of
 scripts/synth_area_v7.sh.  Writes results/areas_v7.txt and results/areas_v7.csv.
 Variants: v6 (tag v6-submitted, re-synthesised), v7 (main build as shipped), v7fb (fallback without quiet heaters),
-v7alt (v7 with the other ageing-ring choice, SP_NAGE 2 <-> 4; out/synth_v7/variants.txt says which), v7notgt (v7
-without the side-channel target and DL_HOLD, accounting only).  The v6 layout figures (ARCHITECTURE.md section 18):
-11,510 um2 flattened, 82.9 % utilisation."""
+v7att1 / v7att2 (the first and second layout attempts: both ageing pairs + DL_HOLD; one pair + DL_HOLD), v7notgt (v7
+without the side-channel target, accounting only); out/synth_v7/variants.txt.  The v6 layout figures
+(ARCHITECTURE.md section 18): 11,510 um2 flattened, 82.9 % utilisation."""
 import json, os, re, sys
 
 OUT = sys.argv[1]
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(OUT)))
 RES = os.path.join(ROOT, "results")
-VARIANTS = ["v6", "v7", "v7fb", "v7alt", "v7notgt"]
+VARIANTS = ["v6", "v7", "v7fb", "v7att1", "v7att2", "v7notgt"]
 
 ROWS = [  # (label, module base names)
     ("Counter A (16-bit ripple + gate sync)", ["sp_ripple#0"]),
@@ -19,11 +19,11 @@ ROWS = [  # (label, module base names)
     ("Oscillator multiplexers (2 x 32:1)", ["sp_omux"]),
     ("Read multiplexer (32 bytes, + raw bit)", ["sp_rdmux"]),
     ("Beat flop", ["sp_beat"]),
-    ("Glue (toggles, enables, gate / latch logic, divided outputs, raw pin; v7: DL_HOLD)", ["tt_um_kyrylo_nazarevych_sense", "sp_core"]),
+    ("Glue (toggles, enables, gate / latch logic, divided outputs, raw pin; DL_HOLD if built)", ["tt_um_kyrylo_nazarevych_sense", "sp_core"]),
     ("  READ-OUT TOTAL", ["sp_ripple#0", "sp_ripple#1", "sp_chain", "sp_omux", "sp_rdmux", "sp_beat",
                          "tt_um_kyrylo_nazarevych_sense", "sp_core"]),
     ("Rings (oscillator set; v7: 14, rings 14 and 15 removed)", ["sp_ringset"]),
-    ("Ageing rings (v6: 4; v7: SP_NAGE)", ["sp_ageset"]),
+    ("Ageing rings (v6: 4; v7: 2, attempt 1: 4)", ["sp_ageset"]),
     ("Delay-line sampler", ["sp_dline"]),
     ("Heaters (quiet + noisy)", ["sp_qheats", "sp_nheats"]),
     ("Leaky nodes (4 variants, 64)", ["sp_leakarr"]),

@@ -3,9 +3,9 @@
 # kept (hand-instantiated, keep), the same cell restrictions as the layout flow (src/synth_exclude_small.cells and
 # src/pnr_exclude.cells).  Hierarchical (per block) and flattened (as the layout flow does).
 #   bash scripts/synth_area_v7.sh   -> out/synth_v7/<variant>_{hier,flat}.{json,stat,log}; then results/areas_v7.txt
-# Variants: v6 (source of the tag v6-submitted, re-synthesised here for a like-for-like comparison), v7 (main build),
-# v7fb (fallback without quiet heaters), v7age2 (v7 with one ageing pair removed, SP_NAGE=2: the second attempt if the
-# first does not fit), v7notgt (v7 without the side-channel target and DL_HOLD, area accounting only).
+# Variants: v6 (source of the tag v6-submitted, re-synthesised here for a like-for-like comparison), v7 (main build as
+# shipped), v7fb (its fallback without quiet heaters), v7att1 and v7att2 (the two earlier layout attempts), v7notgt
+# (v7 without the side-channel target, area accounting only).
 # Two Yosys runs at a time (memory rules of the project), each with a 3 GB memory cap and a wall-clock limit.
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 LIB=$(ls ~/ttsetup/pdk/ciel/sky130/versions/*/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__tt_025C_1v80.lib | head -1)
@@ -41,16 +41,18 @@ EOF
       || { echo "yosys failed $V $MODE"; tail -5 $OUT/${V}_${MODE}.log; }
   done
 }
-# the ageing rings of the shipped build are the top's SP_NAGE default; v7alt is the other choice (4 <-> 2)
+# v7 = the shipped build (the top's defaults: SP_NAGE 2, SP_HOLD 0); v7att1 / v7att2 = the first and second layout
+# attempts (both ageing pairs + DL_HOLD; one pair + DL_HOLD)
 NAGE=$(grep -oE '`define SP_NAGE [0-9]' $ROOT/src/tt_um_kyrylo_nazarevych_sense.v | awk '{print $3}')
-ALT=$(( NAGE == 4 ? 2 : 4 ))
-echo "shipped build: SP_NAGE=$NAGE; v7alt: SP_NAGE=$ALT" > $OUT/variants.txt
+HOLD=$(grep -oE '`define SP_HOLD [0-9]' $ROOT/src/tt_um_kyrylo_nazarevych_sense.v | awk '{print $3}')
+echo "v7 (shipped): SP_NAGE=$NAGE SP_HOLD=$HOLD; v7att1: SP_NAGE=4 SP_HOLD=1 (attempt 1); v7att2: SP_NAGE=2 SP_HOLD=1 (attempt 2); v7notgt: v7 without the target" > $OUT/variants.txt
 run v6 $OUT/v6src "-DSP_PHASE=4" &
 run v7 $ROOT/src "-DSP_PHASE=4" &
 wait
 run v7fb $ROOT/src "-DSP_PHASE=4 -DSP_NO_MULTIDRIVE" &
-run v7alt $ROOT/src "-DSP_PHASE=4 -DSP_NAGE=$ALT" &
+run v7att1 $ROOT/src "-DSP_PHASE=4 -DSP_NAGE=4 -DSP_HOLD=1" &
 wait
+run v7att2 $ROOT/src "-DSP_PHASE=4 -DSP_NAGE=2 -DSP_HOLD=1" &
 run v7notgt $ROOT/src "-DSP_PHASE=4 -DSP_NO_TARGET" &
 wait
 python3 $ROOT/scripts/area_table_v7.py $OUT

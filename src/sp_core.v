@@ -6,7 +6,8 @@
 // v6 (owner's decision): counter C and the bit-statistics mode removed (the host knows the gate length and counts
 // 1s and transitions from the RAW pin); 64 leaky nodes (16 per variant); the GHz counter-limit probe (sp_probe).
 // v7 (owner's decision): rings 14 and 15 removed (counter codes 16 and 17 count 0, chain bits 33 and 34 have no
-// effect); a side-channel target for a key-recovery experiment (sp_target: two PRESENT S-boxes into an 8-bit register
+// effect); ageing pair 2/3 removed because the layout with both pairs exceeded 84 % utilisation (codes 20 and 21
+// count 0, chain bits 37 and 38 have no effect); a side-channel target for a key-recovery experiment (sp_target: two PRESENT S-boxes into an 8-bit register
 // R, R never observable, a switchable leak amplifier; enables on chain bits 60 and 54); DL_HOLD (bits 62:61) holds the
 // read byte at a delay-line tap byte so the host can stream the taps while ui_in carries the target's input.
 `timescale 1ns / 1ps
@@ -332,7 +333,7 @@ module sp_core #(
     // blocks (defaults from the phase; each can be overridden)
     parameter NR      = (PHASE >= 2) ? 14 : 4,     // rings of the oscillator set (v7: 14, rings 14 and 15 removed)
     parameter EN_AGE  = (PHASE >= 2) ? 1 : 0,      // ageing pairs
-    parameter NAGE    = 4,                         // ageing rings built (v7: 4 = both pairs as in v6; 2 = pair 0/1 only)
+    parameter NAGE    = 2,                         // ageing rings built (v7: 2 = pair 0/1 only; 4 = both pairs as in v6)
     parameter EN_DL   = (PHASE >= 2) ? 1 : 0,      // delay-line sampler
     parameter NQH     = (PHASE >= 2) ? 12 : 2,     // quiet heater units
     parameter NNH     = (PHASE >= 2) ? 8 : 2,      // noisy heater units
@@ -348,6 +349,8 @@ module sp_core #(
     // v7: side-channel target (sp_target) and the read-byte hold DL_HOLD.  Enables on chain bits 60 (target) and 54
     // (leak amplifier), DL_HOLD on 62:61: bits of the chaotic network and the oddities, so not with SP_CHAOS_ODD
     parameter EN_TGT  = (PHASE >= 2) ? 1 : 0,
+    // v7: DL_HOLD built (with the target only); off in the submitted build (area: section 19)
+    parameter EN_HOLD = 0,
     // structures that put two enabled drivers on one net (quiet heaters, fighting drivers, coupling of the ring
     // pair): Yosys reports them as "multiple conflicting drivers", so the flow needs ERROR_ON_SYNTH_CHECKS = false.
     // 0 = fallback without them (define SP_NO_MULTIDRIVE); version byte bit 3 tells the host which build it has
@@ -441,7 +444,7 @@ module sp_core #(
   wire        amp_en   = cfg[54] & ~rst;
   // v7 DL_HOLD (bits 62:61): 1, 2, 3 hold the read byte at the delay-line tap bytes 7, 8, 9 whatever RADDR is, so
   // the host can stream the taps while ui_in carries the target's input; not while the chain shifts (read-back)
-  wire [1:0]  dl_hold  = cfg[62:61] & {2{EN_TGT != 0}};
+  wire [1:0]  dl_hold  = cfg[62:61] & {2{(EN_TGT != 0) && (EN_HOLD != 0)}};
   wire [4:0]  raddr_e  = ((dl_hold != 2'd0) && !cfg_sh) ? (5'd6 + {3'd0, dl_hold}) : raddr;
 
   // clk/2 toggles: tog (rising edge) for the aggressors, bsrc (falling edge) as the ring bypass source and the

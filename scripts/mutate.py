@@ -98,8 +98,8 @@ M = [
      [("sp_cells.v", "    input  wire [7:0] din      // = ui_in\n);", "    input  wire [7:0] din,     // = ui_in\n    output wire       rpar\n);"),
       ("sp_cells.v", "  wire [7:0] aw = r & {8{amp}};   // the amplifier wires\n",
        "  wire [7:0] aw = r & {8{amp}};   // the amplifier wires\n  assign rpar = ^r;\n"),
-      ("sp_cells.v", "      (* keep *) sky130_fd_sc_hd__inv_1   pk_al (.A(pk_aw[i]), .Y());\n    end\n  endgenerate\n",
-       "      (* keep *) sky130_fd_sc_hd__inv_1   pk_al (.A(pk_aw[i]), .Y());\n    end\n  endgenerate\n  assign rpar = ^pk_q;\n"),
+      ("sp_cells.v", "      (* keep *) sky130_fd_sc_hd__inv_2   pk_al (.A(pk_aw[i]), .Y());\n    end\n  endgenerate\n",
+       "      (* keep *) sky130_fd_sc_hd__inv_2   pk_al (.A(pk_aw[i]), .Y());\n    end\n  endgenerate\n  assign rpar = ^pk_q;\n"),
       ("sp_core.v", "  // v7 side-channel target: no output port; ui_in is its input (the host's plaintext)\n",
        "  wire tgt_rpar;\n  // v7 side-channel target: no output port; ui_in is its input (the host's plaintext)\n"),
       ("sp_core.v", ".din(ui_in));", ".din(ui_in), .rpar(tgt_rpar));"),
@@ -125,10 +125,15 @@ M = [
     ("T10", "target and amplifier enables not forced off in reset (the gating the reset-type chain bits make redundant)",
      [("sp_core.v", "tgt_en   = cfg[60] & ~rst & ~cfg_sh;", "tgt_en   = cfg[60] & ~cfg_sh;"),
       ("sp_core.v", "amp_en   = cfg[54] & ~rst;", "amp_en   = cfg[54];")]),
-    ("T11", "DL_HOLD one byte off (holds bytes 8, 9, 10 instead of 7, 8, 9)",
-     [("sp_core.v", "(5'd6 + {3'd0, dl_hold})", "(5'd7 + {3'd0, dl_hold})")]),
-    ("T12", "DL_HOLD also active while the chain shifts (breaks the chain read-back)",
-     [("sp_core.v", "((dl_hold != 2'd0) && !cfg_sh)", "(dl_hold != 2'd0)")]),
+    # DL_HOLD is not in the submitted build (SP_HOLD 0): T11 / T12 build it (SP_HOLD 1, which the tests read too)
+    ("T11", "DL_HOLD one byte off (holds bytes 8, 9, 10 instead of 7, 8, 9; build with DL_HOLD)",
+     [("tt_um_kyrylo_nazarevych_sense.v", "`define SP_HOLD 0", "`define SP_HOLD 1"),
+      ("sp_core.v", "(5'd6 + {3'd0, dl_hold})", "(5'd7 + {3'd0, dl_hold})")]),
+    ("T12", "DL_HOLD also active while the chain shifts (breaks the chain read-back; build with DL_HOLD)",
+     [("tt_um_kyrylo_nazarevych_sense.v", "`define SP_HOLD 0", "`define SP_HOLD 1"),
+      ("sp_core.v", "((dl_hold != 2'd0) && !cfg_sh)", "(dl_hold != 2'd0)")]),
+    ("T13", "control: DL_HOLD built (SP_HOLD 1) without a fault (must pass)",
+     [("tt_um_kyrylo_nazarevych_sense.v", "`define SP_HOLD 0", "`define SP_HOLD 1")]),
 ]
 
 

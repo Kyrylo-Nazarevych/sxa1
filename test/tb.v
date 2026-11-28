@@ -60,7 +60,7 @@ module tb ();
   wire raw_pin = uio_out[7];
 
   // ---------------------------------------------------------------- structure-on probes (54 bits)
-  // bit: 0 quiet heater 0; 1 quiet heater 1; 2 quiet heater 2; 3 quiet heater 3; 4 quiet heater 4; 5 quiet heater 5; 6 quiet heater 6; 7 quiet heater 7; 8 quiet heater 8; 9 quiet heater 9; 10 quiet heater 10; 11 quiet heater 11; 12 noisy heater 0; 13 noisy heater 1; 14 noisy heater 2; 15 noisy heater 3; 16 noisy heater 4; 17 noisy heater 5; 18 noisy heater 6; 19 noisy heater 7; 20 fighting drivers; 21 ring-pair coupling; 22 threshold-biased inverter; 23 chaotic network; 24 ring 0; 25 ring 1; 26 ring 2; 27 ring 3 (self-timed); 28 ring 4; 29 ring 5; 30 ring 6; 31 ring 7; 32 ring 8; 33 ring 9; 34 ring 10; 35 ring 11; 36 ring 12; 37 ring 13; 38 ring 14 (not built in v7); 39 ring 15 (not built in v7); 40 ageing ring 0; 41 ageing ring 1; 42 ageing ring 2; 43 ageing ring 3; 44 long-wire victim ring; 45 coupled ring X; 46 coupled ring Y; 47 Galois ring; 48 probe 0 (3 stages); 49 probe 1 (5 stages); 50 probe 2 (7 stages); 51 probe 3 (9 stages); 52 side-channel target; 53 leak amplifier
+  // bit: 0 quiet heater 0; 1 quiet heater 1; 2 quiet heater 2; 3 quiet heater 3; 4 quiet heater 4; 5 quiet heater 5; 6 quiet heater 6; 7 quiet heater 7; 8 quiet heater 8; 9 quiet heater 9; 10 quiet heater 10; 11 quiet heater 11; 12 noisy heater 0; 13 noisy heater 1; 14 noisy heater 2; 15 noisy heater 3; 16 noisy heater 4; 17 noisy heater 5; 18 noisy heater 6; 19 noisy heater 7; 20 fighting drivers; 21 ring-pair coupling; 22 threshold-biased inverter; 23 chaotic network; 24 ring 0; 25 ring 1; 26 ring 2; 27 ring 3 (self-timed); 28 ring 4; 29 ring 5; 30 ring 6; 31 ring 7; 32 ring 8; 33 ring 9; 34 ring 10; 35 ring 11; 36 ring 12; 37 ring 13; 38 ring 14 (not built in v7); 39 ring 15 (not built in v7); 40 ageing ring 0; 41 ageing ring 1; 42 ageing ring 2 (not built); 43 ageing ring 3 (not built); 44 long-wire victim ring; 45 coupled ring X; 46 coupled ring Y; 47 Galois ring; 48 probe 0 (3 stages); 49 probe 1 (5 stages); 50 probe 2 (7 stages); 51 probe 3 (9 stages); 52 side-channel target; 53 leak amplifier
   wire [53:0] p_on;
   wire [53:0] p_en;   // the same structures' enables as they reach them, before the bypass (rings: the head's
                         // enable pin; noisy heaters, chaotic network, threshold inverter: gated by the bypass)
@@ -193,8 +193,8 @@ module tb ();
   assign p_on[39] = 1'b0;
   assign p_on[40] = ~user_project.\u_core.g_age.u_age.g_r[0].u_ring.g_conv.pk_hd .S;
   assign p_on[41] = ~user_project.\u_core.g_age.u_age.g_r[1].u_ring.g_conv.pk_hd .S;
-  assign p_on[42] = ~user_project.\u_core.g_age.u_age.g_r[2].u_ring.g_conv.pk_hd .S;
-  assign p_on[43] = ~user_project.\u_core.g_age.u_age.g_r[3].u_ring.g_conv.pk_hd .S;
+  assign p_on[42] = 1'b0;
+  assign p_on[43] = 1'b0;
   assign p_on[44] = ~user_project.\u_core.g_lw.u_lwire.u_v.g_conv.pk_hd .S;
 `ifndef SP_CHAOS_ODD
   assign p_on[45] = 1'b0;   // coupled ring X: absent in this build
@@ -351,8 +351,8 @@ module tb ();
   assign p_en[39] = 1'b0;
   assign p_en[40] = user_project.\u_core.g_age.u_age.g_r[0].u_ring.g_conv.u_sn .B;
   assign p_en[41] = user_project.\u_core.g_age.u_age.g_r[1].u_ring.g_conv.u_sn .B;
-  assign p_en[42] = user_project.\u_core.g_age.u_age.g_r[2].u_ring.g_conv.u_sn .B;
-  assign p_en[43] = user_project.\u_core.g_age.u_age.g_r[3].u_ring.g_conv.u_sn .B;
+  assign p_en[42] = 1'b0;
+  assign p_en[43] = 1'b0;
   assign p_en[44] = user_project.\u_core.g_lw.u_lwire.u_v.g_conv.u_sn .B;
 `ifndef SP_CHAOS_ODD
   assign p_en[45] = 1'b0;   // coupled ring X: absent in this build
@@ -512,8 +512,8 @@ module tb ();
   assign p_on[39] = 1'b0;
   assign p_on[40] = ~user_project.u_core.g_age.u_age.g_r[0].u_ring.g_conv.pk_hd.S;
   assign p_on[41] = ~user_project.u_core.g_age.u_age.g_r[1].u_ring.g_conv.pk_hd.S;
-  assign p_on[42] = ~user_project.u_core.g_age.u_age.g_r[2].u_ring.g_conv.pk_hd.S;
-  assign p_on[43] = ~user_project.u_core.g_age.u_age.g_r[3].u_ring.g_conv.pk_hd.S;
+  assign p_on[42] = 1'b0;
+  assign p_on[43] = 1'b0;
   assign p_on[44] = ~user_project.u_core.g_lw.u_lwire.u_v.g_conv.pk_hd.S;
 `ifndef SP_CHAOS_ODD
   assign p_on[45] = 1'b0;   // coupled ring X: absent in this build
@@ -670,8 +670,8 @@ module tb ();
   assign p_en[39] = 1'b0;
   assign p_en[40] = user_project.u_core.g_age.u_age.g_r[0].u_ring.g_conv.u_sn.B;
   assign p_en[41] = user_project.u_core.g_age.u_age.g_r[1].u_ring.g_conv.u_sn.B;
-  assign p_en[42] = user_project.u_core.g_age.u_age.g_r[2].u_ring.g_conv.u_sn.B;
-  assign p_en[43] = user_project.u_core.g_age.u_age.g_r[3].u_ring.g_conv.u_sn.B;
+  assign p_en[42] = 1'b0;
+  assign p_en[43] = 1'b0;
   assign p_en[44] = user_project.u_core.g_lw.u_lwire.u_v.g_conv.u_sn.B;
 `ifndef SP_CHAOS_ODD
   assign p_en[45] = 1'b0;   // coupled ring X: absent in this build
@@ -831,8 +831,8 @@ module tb ();
   assign p_on[39] = 1'b0;
   assign p_on[40] = user_project.u_core.g_age.u_age.g_r[0].u_ring.run;
   assign p_on[41] = user_project.u_core.g_age.u_age.g_r[1].u_ring.run;
-  assign p_on[42] = user_project.u_core.g_age.u_age.g_r[2].u_ring.run;
-  assign p_on[43] = user_project.u_core.g_age.u_age.g_r[3].u_ring.run;
+  assign p_on[42] = 1'b0;
+  assign p_on[43] = 1'b0;
   assign p_on[44] = user_project.u_core.g_lw.u_lwire.u_v.run;
 `ifndef SP_CHAOS_ODD
   assign p_on[45] = 1'b0;   // coupled ring X: absent in this build
@@ -989,8 +989,8 @@ module tb ();
   assign p_en[39] = 1'b0;
   assign p_en[40] = user_project.u_core.g_age.u_age.g_r[0].u_ring.en;
   assign p_en[41] = user_project.u_core.g_age.u_age.g_r[1].u_ring.en;
-  assign p_en[42] = user_project.u_core.g_age.u_age.g_r[2].u_ring.en;
-  assign p_en[43] = user_project.u_core.g_age.u_age.g_r[3].u_ring.en;
+  assign p_en[42] = 1'b0;
+  assign p_en[43] = 1'b0;
   assign p_en[44] = user_project.u_core.g_lw.u_lwire.u_v.en;
 `ifndef SP_CHAOS_ODD
   assign p_en[45] = 1'b0;   // coupled ring X: absent in this build

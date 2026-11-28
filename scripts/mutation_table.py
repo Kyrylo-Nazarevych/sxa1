@@ -30,10 +30,10 @@ out += ["", "| Fault | Description | RTL (behavioural cells) | Cell models (as g
 n_caught = n_all = 0
 for mid in rows:
     r = rows[mid]
-    if mid == "M00":
+    if mid in ("M00", "T13"):      # controls without a fault: must pass everything
         cells = lambda k: "passes (as it must)" if r.get(k) == "missed" else f"FAILS: {r.get(k)}"
-        out.append(f"| M00 | {desc[mid]} | {cells('rtl')} | {cells('cells')} | "
-                   f"{'passes' if r.get('netcheck') == 'missed' else 'FINDINGS'} | baseline |")
+        out.append(f"| {mid} | {desc[mid]} | {cells('rtl')} | {cells('cells')} | "
+                   f"{'passes' if r.get('netcheck') == 'missed' else 'FINDINGS'} | control |")
         continue
     caught = any(r.get(k, "missed") not in ("missed",) and not r.get(k, "").startswith("ERROR") for k in ("rtl", "cells", "netcheck"))
     n_all += 1

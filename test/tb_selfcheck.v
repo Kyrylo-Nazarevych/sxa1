@@ -10,14 +10,18 @@
 // v7 (section 19): rings 14 and 15 removed (codes 16 and 17 count 0), version 0x70 + phase, and section 13: the
 // side-channel target (R against S(in ^ K) through its internal register, the one internal check of this testbench;
 // the key is included from src/sp_secret.vh and never printed, only counts are), its hold, the pins identical with
-// the target on and off, and DL_HOLD.  Compile with -I src.  SP_NAGE: ageing rings of the build (default 4).
+// the target on and off, and DL_HOLD.  Compile with -I src.  SP_NAGE: ageing rings of the build (default 2, as the
+// top: pair 2/3 removed in v7).
 `timescale 1ns / 1ps
 `default_nettype none
 `ifndef SP_PHASE
 `define SP_PHASE 4
 `endif
 `ifndef SP_NAGE
-`define SP_NAGE 4
+`define SP_NAGE 2
+`endif
+`ifndef SP_HOLD
+`define SP_HOLD 0
 `endif
 
 module tb_selfcheck;
@@ -46,6 +50,7 @@ module tb_selfcheck;
 `endif
   localparam E_NR = (PH >= 2) ? 14 : 4;      // v7: rings 14 and 15 removed
   localparam E_NAGE = `SP_NAGE;              // v7: ageing rings built (4, or 2 if the second pair is removed)
+  localparam E_HOLD = `SP_HOLD;              // v7: DL_HOLD built (0 in the submitted build)
   localparam E_NLEAK = (PH >= 3) ? 16 : 2;   // v6: 16 per variant
   localparam E_AGE = (PH >= 2), E_DL = (PH >= 2), E_LAT = (PH >= 3), E_LW = (PH >= 3);
   localparam E_C = (PH >= 4) || PROBE;       // chaos, Galois ring, oddities
@@ -578,11 +583,15 @@ module tb_selfcheck;
         check("target: R changed in the run with it on", c_on >= 150, 1);
         check("target: R changed in the run with it off", c_off, 0);
       end
-      // DL_HOLD = 2: the read byte is held (the same value for every RADDR within a clock)
+      // DL_HOLD = 2: the read byte is held (the same value for every RADDR within a clock); not built: no effect
       w = fld(63'd0, F_BYP, 1, 1); w = fld(w, F_DLEN, 1, 1); w = fld(w, F_HOLD, 2, 2); shift_cfg(w);
-      @(posedge clk); #2 ui_in = 8'd0; #1 r8 = uo_out; n = 0;
-      for (k = 1; k < 32; k = k + 1) begin ui_in = k[7:0]; #1 if (uo_out !== r8) n = n + 1; end
-      check("DL_HOLD 2: uo_out depends on RADDR (count of 31)", n, 0);
+      if (E_HOLD) begin
+        @(posedge clk); #2 ui_in = 8'd0; #1 r8 = uo_out; n = 0;
+        for (k = 1; k < 32; k = k + 1) begin ui_in = k[7:0]; #1 if (uo_out !== r8) n = n + 1; end
+        check("DL_HOLD 2: uo_out depends on RADDR (count of 31)", n, 0);
+      end else begin
+        rd(R_ID, r8); check("bits 62:61 = 2, no DL_HOLD: identity byte", r8, 8'h53);
+      end
       shift_cfg(63'd0);
       rd(R_ID, r8); check("DL_HOLD 0: identity byte again", r8, 8'h53);
     end

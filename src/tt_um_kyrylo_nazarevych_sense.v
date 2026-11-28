@@ -16,14 +16,20 @@
 //   SP_NO_GARO       : without the Galois ring (area accounting only)
 //   SP_NO_PROBE      : without the counter-limit probe (area accounting only)
 //   SP_NO_TARGET     : without the side-channel target and DL_HOLD (area accounting only)
-//   SP_NAGE=<n>      : number of ageing rings built, 4 (both pairs, the default) or 2 (pair 0/1 only)
+//   SP_NAGE=<n>      : number of ageing rings built: 2 (pair 0/1 only, the v7 default: with both pairs the layout
+//                      reached 85.1 % utilisation, above the 84 % limit) or 4 (both pairs, as in v6)
+//   SP_HOLD=<0|1>    : DL_HOLD (chain bits 62:61, read byte held at a delay-line tap byte) built or not; default 0:
+//                      with it the layout reached 84.5 % utilisation (ARCHITECTURE.md section 19)
 `timescale 1ns / 1ps
 `default_nettype none
 `ifndef SP_PHASE
 `define SP_PHASE 4
 `endif
 `ifndef SP_NAGE
-`define SP_NAGE 4
+`define SP_NAGE 2
+`endif
+`ifndef SP_HOLD
+`define SP_HOLD 0
 `endif
 `ifdef SP_NO_MULTIDRIVE
 `define SP_MD 0
@@ -66,7 +72,7 @@ module tt_um_kyrylo_nazarevych_sense (
   localparam GARO = (`SP_PHASE >= 4) ? 1 : 0;
 `endif
   sp_core #(.PHASE(`SP_PHASE), .EN_MD(`SP_MD), .EN_CH(`SP_CO), .EN_ODD(`SP_CO), .EN_GARO(GARO), .EN_PRB(PRB),
-            .EN_TGT(TGT), .NAGE(`SP_NAGE)) u_core (
+            .EN_TGT(TGT), .EN_HOLD(`SP_HOLD), .NAGE(`SP_NAGE)) u_core (
       .ui_in(ui_in), .uo_out(uo_out), .uio_in(uio_in), .uio_out(uio_out), .uio_oe(uio_oe),
       .clk(clk), .rst_n(rst_n));
   wire _unused = ena;

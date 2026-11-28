@@ -832,13 +832,14 @@ endmodule
 //   The module has NO output port: R, the S-box nets and the amplifier wires reach nothing but the target's own cells
 //   and the dummy loads, so no function of R can appear on a pin or in the read multiplexer (the structure signature
 //   checks the loads of every target net in the laid-out netlist; test_target_no_leak checks the pins).
-//   Leak amplifier (amp = 1): each R bit also drives an and2_4 (R & amp) into a long dummy wire ending in an inv_1
-//   whose output goes nowhere; the wire length comes from the steered placement (src/config.json).  amp = 0: the
-//   and2_4 outputs stay 0, so only R itself and the and2_4 input pins switch (plain leakage).
+//   Leak amplifier (amp = 1): each R bit also drives an and2_4 (R & amp) into a long dummy wire ending in an inv_2
+//   whose output goes nowhere (inv_2: the area of an inv_1 with twice its input capacitance and gate area, which
+//   halves the long wire's antenna ratio); the wire length comes from the steered placement (src/config.json).
+//   amp = 0: the and2_4 outputs stay 0, so only R itself and the and2_4 input pins switch (plain leakage).
 //   Cells: the clock gate u_icg (sp_icg), the reset buffer u_rb, the amplifier-enable buffer u_ae; the key stage
 //   g_k[i].u_kx (xor2_1, B tied to pk_one or pk_zero of the target's own conb_1 by the key bit: the same cells for
 //   every key, so no cell count depends on it); the two S-boxes g_s[n].u_sb (sp_sbox); per bit g_r[i]: pk_r
-//   (dfrtp_1, R bit i), pk_ad (and2_4) and pk_al (inv_1, dummy load).  All target nets except the gated clock and the
+//   (dfrtp_1, R bit i), pk_ad (and2_4) and pk_al (inv_2, dummy load).  All target nets except the gated clock and the
 //   inputs are protected (pk_): the flow may neither buffer nor resize them.
 // Behavioural (SP_BEHAV): the same function from a table, the clock gate's behavioural model and aw = R & amp.
 // ---------------------------------------------------------------------------------------------------------------
@@ -890,7 +891,7 @@ module sp_target #(
     for (i = 0; i < 8; i = i + 1) begin : g_r
       (* keep *) sky130_fd_sc_hd__dfrtp_1 pk_r  (.CLK(gclk), .D(pk_d[i]), .RESET_B(pk_rb), .Q(pk_q[i]));
       (* keep *) sky130_fd_sc_hd__and2_4  pk_ad (.A(pk_q[i]), .B(pk_ae), .X(pk_aw[i]));
-      (* keep *) sky130_fd_sc_hd__inv_1   pk_al (.A(pk_aw[i]), .Y());
+      (* keep *) sky130_fd_sc_hd__inv_2   pk_al (.A(pk_aw[i]), .Y());
     end
   endgenerate
 `endif

@@ -174,7 +174,7 @@ def target_signature(c, pins, chk, co):
     chk("target hand cells (8 key, 26 S-box, 8 R, 8 amplifier, 8 loads, clock gate, 2 buffers, tie)", len(mine), 62)
     chk("target R flops", [c.get(n) for n in R], ["dfrtp_1"] * 8)
     chk("target amplifier drivers", [c.get(n) for n in AD], ["and2_4"] * 8)
-    chk("target amplifier dummy loads", [c.get(n) for n in AL], ["inv_1"] * 8)
+    chk("target amplifier dummy loads", [c.get(n) for n in AL], ["inv_2"] * 8)
     chk("target key stage (xor2, may be resized)", [base(c.get(n)) for n in KX], ["xor2"] * 8)
     chk("target clock gate, tie", (c.get(p + "u_icg.u_icg"), c.get(p + "pk_tie")), ("dlclkp_1", "conb_1"))
     for s in range(2):
@@ -237,8 +237,10 @@ def target_signature(c, pins, chk, co):
     chk("target R outputs reach only their amplifier driver", [loads.get(net(R[i], "Q"), set()) for i in range(8)],
         [{(AD[i], "A")} for i in range(8)])
     chk("target amplifier drivers enabled by the amplifier buffer", [net(n, "B") for n in AD], [ae] * 8)
-    chk("target amplifier wires reach only their dummy load", [loads.get(net(AD[i], "X"), set()) for i in range(8)],
-        [{(AL[i], "A")} for i in range(8)])
+    # an antenna diode the flow puts on a long amplifier wire only adds load to a dummy wire: allowed (counted below)
+    nodiode = lambda s: {(cc, pp) for cc, pp in s if not (pp == "DIODE" and base(c.get(cc)).startswith("diode"))}
+    chk("target amplifier wires reach only their dummy load (antenna diodes allowed)",
+        [nodiode(loads.get(net(AD[i], "X"), set())) for i in range(8)], [{(AL[i], "A")} for i in range(8)])
     chk("target dummy loads drive nothing", [loads.get(net(n, "Y"), set()) if net(n, "Y") else set() for n in AL],
         [set()] * 8)
 
@@ -331,7 +333,7 @@ for (c, p), nn in fpins.items():
     if nn is not None:
         fg_all[nn].add((c, p))
 
-split, extra_prot, multi = [], [], []
+split, extra_prot, multi, amp_diodes = [], [], [], []
 read_buffered = []
 n_readers = [0]
 buffered = []
@@ -368,7 +370,9 @@ for snet, members in sg.items():
     extra = [(c, p) for (c, p) in new if not re.fullmatch(r"_\d+_", c)]
     if len(extra) < len(new):
         n_readers[0] += 1
-    if extra:
+    if extra and "u_tgt.pk_aw" in snet and all(p == "DIODE" for c, p in extra):
+        amp_diodes.append((snet, len(extra)))     # v7: antenna diodes on the leak amplifier's dummy wires (allowed)
+    elif extra:
         extra_prot.append((snet, fn, extra))
         for c, p in extra:
             inserted_types[fcells.get(c, "?")] += 1
@@ -392,6 +396,8 @@ for snet, fn, extra in extra_prot[:30]:
     print(f"  {snet}: " + ", ".join(f"{c}.{p} ({fcells.get(c, '?')})" for c, p in extra[:6]))
 if inserted_types:
     print("  inserted cell types on protected nets:", dict(inserted_types))
+print(f"v7: antenna diodes on the leak amplifier's dummy wires (allowed: extra load on a dummy wire): "
+      f"{sum(n for _, n in amp_diodes)} on {len(amp_diodes)} wires")
 print(f"Multi-driver protected nets (source drivers -> final drivers): {len(multi)}")
 for x in multi[:10]:
     print("  ", x)
