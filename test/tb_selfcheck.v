@@ -7,10 +7,17 @@
 // Pin and chain map: docs/REGISTERS.md.  Prints "TB RESULT: PASS n checks" or "TB RESULT: FAIL e of n".
 // v6 (ARCHITECTURE.md section 18): no counter C (the counters are A and B), no statistics mode, 64 leaky nodes in the
 // new read map, and the GHz counter-limit probe (section 12: its sources in bypass; with SP_BEHAV also running).
+// v7 (section 19): rings 14 and 15 removed (codes 16 and 17 count 0), version 0x70 + phase, and section 13: the
+// side-channel target (R against S(in ^ K) through its internal register, the one internal check of this testbench;
+// the key is included from src/sp_secret.vh and never printed, only counts are), its hold, the pins identical with
+// the target on and off, and DL_HOLD.  Compile with -I src.  SP_NAGE: ageing rings of the build (default 4).
 `timescale 1ns / 1ps
 `default_nettype none
 `ifndef SP_PHASE
 `define SP_PHASE 4
+`endif
+`ifndef SP_NAGE
+`define SP_NAGE 4
 `endif
 
 module tb_selfcheck;
@@ -37,17 +44,23 @@ module tb_selfcheck;
 `else
   localparam PROBE = 0;
 `endif
-  localparam E_NR = (PH >= 2) ? 16 : 4;
+  localparam E_NR = (PH >= 2) ? 14 : 4;      // v7: rings 14 and 15 removed
+  localparam E_NAGE = `SP_NAGE;              // v7: ageing rings built (4, or 2 if the second pair is removed)
   localparam E_NLEAK = (PH >= 3) ? 16 : 2;   // v6: 16 per variant
   localparam E_AGE = (PH >= 2), E_DL = (PH >= 2), E_LAT = (PH >= 3), E_LW = (PH >= 3);
   localparam E_C = (PH >= 4) || PROBE;       // chaos, Galois ring, oddities
 `ifdef SP_CHAOS_ODD
-  localparam E_CO = E_C;                     // chaotic network and oddities (v5, v6: off unless SP_CHAOS_ODD)
+  localparam E_CO = E_C;                     // chaotic network and oddities (v5 to v7: off unless SP_CHAOS_ODD)
   localparam E_PRB = 0;                      // v6 counter-limit probe: not with SP_CHAOS_ODD (shared chain bits)
+  localparam E_TGT = 0;                      // v7 side-channel target and DL_HOLD: likewise
 `else
   localparam E_CO = 0;
   localparam E_PRB = (PH >= 2);
+  localparam E_TGT = (PH >= 2);
 `endif
+  // v7: the key of the side-channel target (localparam SP_TGT_KEY), used only to compute R's expected value; never
+  // printed
+`include "sp_secret.vh"
 `ifdef SP_NO_MULTIDRIVE
   localparam E_MD = 0;                       // fallback build: no fighting drivers, no quiet heaters
 `else
@@ -57,7 +70,8 @@ module tb_selfcheck;
   // chain fields (bit index in the 63-bit configuration word; docs/REGISTERS.md)
   localparam F_BYP = 0, F_SELA = 1, F_SELB = 6, F_DIVA = 11, F_DIVB = 14, F_RAW = 17, F_RING = 19, F_AGE = 35,
              F_QH = 39, F_NH = 42, F_LVAL = 44, F_LFLP = 45, F_LFRC = 46, F_LATV = 47, F_DLEN = 48, F_DLHI = 49,
-             F_DLFALL = 50, F_LW = 51, F_AG = 52, F_CH = 54, F_GARO = 55, F_ODD = 56, F_PRB = 56;
+             F_DLFALL = 50, F_LW = 51, F_AG = 52, F_CH = 54, F_GARO = 55, F_ODD = 56, F_PRB = 56,
+             F_AMP = 54, F_TGT = 60, F_HOLD = 61;   // v7
   // read addresses (v6 map) and the first probe source
   localparam R_ID = 0, R_VER = 1, R_ST = 2, R_A = 3, R_B = 5, R_DL = 7, R_LEAK = 10, R_LAT = 18, R_ODD = 23;
   localparam S_PRB = 27;
@@ -159,16 +173,83 @@ module tb_selfcheck;
   always @(posedge dut.u_core.osc_b) if (uio_in[2]) osc_b_n = osc_b_n + 1;
 `endif
 
+  // v7 side-channel target: R (inside the generate scope g_tr, so that a depth-1 dump of this module leaves it out)
+  // and its expected value; neither is ever printed
+  generate
+    if (E_TGT) begin : g_tr
+      wire [7:0] r;
+`ifdef SP_BEHAV
+      assign r = dut.u_core.g_tgt.u_tgt.r;
+`elsif GL
+      assign r = {dut.\u_core.g_tgt.u_tgt.g_r[7].pk_r .Q, dut.\u_core.g_tgt.u_tgt.g_r[6].pk_r .Q,
+                  dut.\u_core.g_tgt.u_tgt.g_r[5].pk_r .Q, dut.\u_core.g_tgt.u_tgt.g_r[4].pk_r .Q,
+                  dut.\u_core.g_tgt.u_tgt.g_r[3].pk_r .Q, dut.\u_core.g_tgt.u_tgt.g_r[2].pk_r .Q,
+                  dut.\u_core.g_tgt.u_tgt.g_r[1].pk_r .Q, dut.\u_core.g_tgt.u_tgt.g_r[0].pk_r .Q};
+`else
+      assign r = {dut.u_core.g_tgt.u_tgt.g_r[7].pk_r.Q, dut.u_core.g_tgt.u_tgt.g_r[6].pk_r.Q,
+                  dut.u_core.g_tgt.u_tgt.g_r[5].pk_r.Q, dut.u_core.g_tgt.u_tgt.g_r[4].pk_r.Q,
+                  dut.u_core.g_tgt.u_tgt.g_r[3].pk_r.Q, dut.u_core.g_tgt.u_tgt.g_r[2].pk_r.Q,
+                  dut.u_core.g_tgt.u_tgt.g_r[1].pk_r.Q, dut.u_core.g_tgt.u_tgt.g_r[0].pk_r.Q};
+`endif
+    end else begin : g_tr
+      wire [7:0] r = 8'd0;
+    end
+  endgenerate
+  function [3:0] psbox(input [3:0] x);   // PRESENT S-box
+    case (x)
+      4'h0: psbox = 4'hC;  4'h1: psbox = 4'h5;  4'h2: psbox = 4'h6;  4'h3: psbox = 4'hB;
+      4'h4: psbox = 4'h9;  4'h5: psbox = 4'h0;  4'h6: psbox = 4'hA;  4'h7: psbox = 4'hD;
+      4'h8: psbox = 4'h3;  4'h9: psbox = 4'hE;  4'hA: psbox = 4'hF;  4'hB: psbox = 4'h8;
+      4'hC: psbox = 4'h4;  4'hD: psbox = 4'h7;  4'hE: psbox = 4'h1;  default: psbox = 4'h2;
+    endcase
+  endfunction
+  function [7:0] tgt_exp(input [7:0] x);
+    tgt_exp = {psbox(x[7:4] ^ SP_TGT_KEY[7:4]), psbox(x[3:0] ^ SP_TGT_KEY[3:0])};
+  endfunction
+  // pin samples for the no-leak check (compared with !==, so unknown pins such as floating leaky nodes count too)
+  reg [23:0] s_on [0:599];
+  reg [23:0] s_off [0:599];
+  integer    ns;
+  reg        run_on;
+  task pin_sample;
+    begin
+      if (run_on) s_on[ns] = {uo_out, uio_out, uio_oe}; else s_off[ns] = {uo_out, uio_out, uio_oe};
+      ns = ns + 1;
+    end
+  endtask
+  task target_run(input on, input [1:0] hold, output integer nchg);
+    integer q;
+    reg [7:0] rp;
+    reg [62:0] tw;
+    begin
+      @(negedge clk); rst_n = 1'b0; ui_in = 8'd0; uio_in = 8'd0;
+      repeat (70) @(posedge clk); #5 rst_n = 1'b1; repeat (3) @(posedge clk);
+      tw = fld(63'd0, F_BYP, 1, 1); tw = fld(tw, F_SELA, 5, 1); tw = fld(tw, F_SELB, 5, 1); tw = fld(tw, F_DLEN, 1, 1);
+      tw = fld(tw, F_TGT, 1, on); tw = fld(tw, F_AMP, 1, on); tw = fld(tw, F_HOLD, 2, hold);
+      shift_cfg(tw);
+      ns = 0; run_on = on; nchg = 0; rp = g_tr.r;
+      for (q = 0; q < 200; q = q + 1) begin
+        @(negedge clk); #3 ui_in = (q * 113 + 29) ^ (q >> 3); uio_in[2] = (q / 23) % 2;
+        #4 pin_sample;
+        @(posedge clk); #1 pin_sample; #11 pin_sample;
+        if (g_tr.r !== rp) nchg = nchg + 1;
+        rp = g_tr.r;
+      end
+      uio_in[2] = 1'b0;
+    end
+  endtask
+
   reg [7:0]  r8, b0, b1, b2;
   reg [15:0] a0, bb0, a1, bb1;
   reg [62:0] w;
+  integer    c_on, c_off;
   integer    i, k, n, v, nb, cqv, j, e;
   real       per;
 
   initial begin
 `ifdef VCD
     $dumpfile("tb.vcd");
-    $dumpvars(0, tb);
+    $dumpvars(1, tb_selfcheck);   // v7: this module's own signals only (the target's R is in g_tr, not dumped)
 `endif
     repeat (70) @(posedge clk);          // reset held for 70 cycles: the chain is flushed (63 bits)
     #5 rst_n = 1'b1;
@@ -177,7 +258,7 @@ module tb_selfcheck;
     // ------------------------------------------------------------ 1. identity and fixed pins
     $display("[%0t ns] section 1", $time / 1000);
     rd(R_ID, r8);  check("ID", r8, 8'h53);
-    rd(R_VER, r8); check("VERSION (v6: 0x60 + phase)", r8, 8'h60 | PH | (E_MD ? 8'h00 : 8'h08));
+    rd(R_VER, r8); check("VERSION (v7: 0x70 + phase)", r8, 8'h70 | PH | (E_MD ? 8'h00 : 8'h08));
     for (k = 24; k < 32; k = k + 1) begin rd(k, r8); check("unused address reads 0", {k[7:0], r8}, {k[7:0], 8'h00}); end
     check("uio_oe", uio_oe, 8'hE0);
     check("uio_out unused low", uio_out[4:0], 5'h00);
@@ -246,7 +327,7 @@ module tb_selfcheck;
     for (n = 2; n <= 30; n = n + 1) begin
       // presence of source n and its expected bypass count (chaotic network: no bypass, stopped: 0; probes 27-30:
       // board clock / 2 divided by 16 = 8 in a 256-clock gate, only while enabled)
-      if (n < 18) v = (n - 2 < E_NR); else if (n < 22) v = E_AGE; else if (n == 22) v = E_LW;
+      if (n < 18) v = (n - 2 < E_NR); else if (n < 22) v = E_AGE && (n - 18 < E_NAGE); else if (n == 22) v = E_LW;
       else if (n < 26) v = E_CO; else if (n == 26) v = E_C; else v = E_PRB;
       if (v || n == 2 + E_NR || n == S_PRB) begin
         w = fld(w, F_SELA, 5, n); w = fld(w, F_SELB, 5, n);
@@ -468,6 +549,43 @@ module tb_selfcheck;
               {k[3:0], j[3:0], (E_PRB && j + 1 == k) ? 16'd16 : 16'd0});
       end
     shift_cfg(63'd0);
+
+    // ------------------------------------------------------------ 13. side-channel target and DL_HOLD (v7)
+    $display("[%0t ns] section 13", $time / 1000);
+    if (E_TGT) begin
+      // R = S(in ^ K) after every rising edge, all 256 inputs (only the count of wrong values is printed)
+      w = fld(63'd0, F_BYP, 1, 1); w = fld(w, F_TGT, 1, 1); shift_cfg(w);
+      n = 0;
+      for (k = 0; k < 256; k = k + 1) begin
+        @(negedge clk); #5 ui_in = k[7:0] ^ 8'h5A;
+        @(posedge clk); #5 if (g_tr.r !== tgt_exp(k[7:0] ^ 8'h5A)) n = n + 1;
+      end
+      check("target: R wrong after the edge (count of 256)", n, 0);
+      // disabled: R holds whatever ui_in does
+      shift_cfg(fld(63'd0, F_BYP, 1, 1));
+      r8 = g_tr.r; n = 0;
+      for (k = 0; k < 64; k = k + 1) begin
+        @(negedge clk); #5 ui_in = k * 37; @(posedge clk); #5 if (g_tr.r !== r8) n = n + 1;
+      end
+      check("target: R changed while disabled (count of 64)", n, 0);
+      // no function of R on any pin: the same sequence with the target (and amplifier) on and off, from a reset
+      for (j = 0; j < 4; j = j + 2) begin   // DL_HOLD 0 and 2
+        target_run(1'b1, j[1:0], c_on);
+        target_run(1'b0, j[1:0], c_off);
+        n = 0;
+        for (k = 0; k < 600; k = k + 1) if (s_on[k] !== s_off[k]) n = n + 1;
+        check("target: pin samples differ on / off (of 600)", n, 0);
+        check("target: R changed in the run with it on", c_on >= 150, 1);
+        check("target: R changed in the run with it off", c_off, 0);
+      end
+      // DL_HOLD = 2: the read byte is held (the same value for every RADDR within a clock)
+      w = fld(63'd0, F_BYP, 1, 1); w = fld(w, F_DLEN, 1, 1); w = fld(w, F_HOLD, 2, 2); shift_cfg(w);
+      @(posedge clk); #2 ui_in = 8'd0; #1 r8 = uo_out; n = 0;
+      for (k = 1; k < 32; k = k + 1) begin ui_in = k[7:0]; #1 if (uo_out !== r8) n = n + 1; end
+      check("DL_HOLD 2: uo_out depends on RADDR (count of 31)", n, 0);
+      shift_cfg(63'd0);
+      rd(R_ID, r8); check("DL_HOLD 0: identity byte again", r8, 8'h53);
+    end
 
     if (errors == 0) $display("TB RESULT: PASS %0d checks (phase %0d%0s)", checks, PH, PROBE ? " probe" : "");
     else $display("TB RESULT: FAIL %0d of %0d checks (phase %0d%0s)", errors, checks, PH, PROBE ? " probe" : "");

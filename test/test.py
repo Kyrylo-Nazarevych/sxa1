@@ -18,7 +18,14 @@
 # test_status_gate and the counter tests on A and B), 64 leaky nodes in the new read map (test_leaky_nodes reads each
 # with a distinct value), and the GHz counter-limit probe (test_probe_bypass, test_probe_sources,
 # test_probe_dividers, probe entries in the enable map and the reset tests).
+# v7 (ARCHITECTURE.md section 19): rings 14 and 15 removed (codes 16 and 17 count 0); the side-channel target
+# (test_target_sbox, test_target_hold, test_target_amplifier, test_target_no_leak; target and amplifier entries in the
+# enable map and the reset tests) and DL_HOLD (test_dl_hold).  The target's key is read from src/sp_secret.vh at run
+# time and checked against the published commitment; neither the key nor R nor anything computed from them is ever
+# printed or logged (failures report counts only), and R is not in tb.fst (tb.v: u_peek).
+import hashlib
 import os
+import random
 import re
 
 import cocotb
@@ -36,13 +43,41 @@ F_BYP, F_SELA, F_SELB, F_DIVA, F_DIVB, F_RAW, F_RING, F_AGE = 0, 1, 6, 11, 14, 1
 F_QH, F_NH, F_LVAL, F_LFLP, F_LFRC, F_LATV, F_DLEN, F_DLHI = 39, 42, 44, 45, 46, 47, 48, 49
 F_DLFALL, F_LW, F_AG, F_CH, F_GARO, F_ODD = 50, 51, 52, 54, 55, 56
 F_PRB = 56            # v6: probe k (3 + 2k stages) enable = bit 56 + k (the oddities' bits; SP_CHAOS_ODD builds no probe)
-# read addresses (v6 map)
+F_AMP, F_TGT, F_HOLD = 54, 60, 61   # v7: leak amplifier, side-channel target, DL_HOLD (2 bits); not with SP_CHAOS_ODD
+HOLD_MASK = 3 << F_HOLD
+# read addresses (v6 map, unchanged in v7)
 R_ID, R_VER, R_ST, R_A, R_B, R_DL, R_LEAK, R_LAT, R_ODD = 0, 1, 2, 3, 5, 7, 10, 18, 23
 S_PRB = 27            # counter sources 27-30: probes 0-3 (/ 16); 31: none
 PHASE = 4             # the submitted design (src/config.json); the self-checking testbench covers phases 1-3
-VER_BASE = 0x60       # v6 (v5: 0x30)
+VER_BASE = 0x70       # v7 (v6: 0x60, v5: 0x30)
 NLEAK = 16
 PRB_PER = [300 + 200 * k for k in range(4)]   # behavioural ring periods of the probes (ps), sp_probes
+SRC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src")
+# v7: ageing rings built = the top module's SP_NAGE default (4: both pairs as in v6; 2: pair 0/1 only)
+with open(os.path.join(SRC_DIR, "tt_um_kyrylo_nazarevych_sense.v")) as _f:
+    NAGE = int(re.search(r"`define\s+SP_NAGE\s+(\d+)", _f.read()).group(1))
+NR = 14               # v7: rings 0-13 (14 and 15 removed)
+# counter codes of structures that are not built (count 0): rings 14 / 15 (16, 17), ageing rings >= NAGE
+GONE_SRC = {16, 17} | {18 + r for r in range(NAGE, 4)}
+# side-channel target (v7): the published commitment of its key (docs/REGISTERS.md section 8)
+KEY_COMMIT = "eb8805df4707798d214571102c3410598a47f1a1c0e488f8c8cb050f04c52145"
+PRESENT = [0xC, 0x5, 0x6, 0xB, 0x9, 0x0, 0xA, 0xD, 0x3, 0xE, 0xF, 0x8, 0x4, 0x7, 0x1, 0x2]
+
+
+def secret_key():
+    """The target's key, read from src/sp_secret.vh at run time.  Never printed, logged or put in a message."""
+    with open(os.path.join(SRC_DIR, "sp_secret.vh")) as f:
+        m = re.search(r"SP_TGT_KEY\s*=\s*8'h([0-9a-fA-F]{2})", f.read())
+    return int(m.group(1), 16)
+
+
+def key_matches_commitment(k):
+    return hashlib.sha256(f"sxa1-key:{k:02x}".encode()).hexdigest() == KEY_COMMIT
+
+
+def target_r(x, k):
+    """Expected R after a rising edge with ui_in = x: {S(x[7:4] ^ k[7:4]), S(x[3:0] ^ k[3:0])} (never printed)."""
+    return (PRESENT[(x >> 4) ^ (k >> 4)] << 4) | PRESENT[(x & 15) ^ (k & 15)]
 
 
 def fld(w, pos, width, v):
@@ -74,6 +109,14 @@ class Chk:
 
     def true(self, name, cond, info=""):
         self.eq(name + (f" ({info})" if info else ""), bool(cond), True)
+
+    def secret(self, name, cond):
+        """A check on the side-channel target whose values must not be shown (they would give the key away): only
+        the name and pass / fail are logged."""
+        self.n += 1
+        if not cond:
+            self.fail.append(name)
+            self.dut._log.error(f"FAIL {name} (values not shown)")
 
     def skip(self, name, why):
         self.dut._log.warning(f"SKIPPED at gate level: {name} ({why})")
@@ -212,7 +255,7 @@ async def test_identity(dut):
     c = Chk(dut, "identity")
     md = await md_present(h)
     c.eq("ID", await h.rd(R_ID), 0x53)
-    c.eq("VERSION (v6: 0x60 + phase)", await h.rd(R_VER), VER_BASE | PHASE | (0 if md else 0x08))
+    c.eq("VERSION (v7: 0x70 + phase)", await h.rd(R_VER), VER_BASE | PHASE | (0 if md else 0x08))
     for k in range(24, 32):
         c.eq(f"unused address {k} reads 0", await h.rd(k), 0)
     c.eq("uio_oe", v(dut.uio_oe), 0xE0)
@@ -332,9 +375,9 @@ async def test_ring_bypass(dut):
         a0, b0 = await h.rdall()
         await h.gate_cycles(256, settle=80 if n >= S_PRB else 8)
         a1, b1 = await h.rdall()
-        # 25: chaos (no bypass); 23, 24: coupled pair (absent in v5 / v6); 27-30: probes (/ 16: 256 / 2 / 16 = 8;
-        # absent with SP_CHAOS_ODD)
-        if n == 25 or (n in (23, 24) and not co) or (n >= S_PRB and co):
+        # 25: chaos (no bypass); 23, 24: coupled pair (absent in v5 to v7); 27-30: probes (/ 16: 256 / 2 / 16 = 8;
+        # absent with SP_CHAOS_ODD); v7: 16, 17 (rings 14, 15) and ageing rings not built count 0
+        if n == 25 or (n in (23, 24) and not co) or (n >= S_PRB and co) or n in GONE_SRC:
             nb = 0
         elif n >= S_PRB:
             nb = 8
@@ -704,9 +747,16 @@ PROBES = (["quiet heater %d" % u for u in range(12)] + ["noisy heater %d" % u fo
           + ["fighting drivers", "ring-pair coupling", "threshold-biased inverter", "chaotic network"]
           + ["ring %d" % r for r in range(16)] + ["ageing ring %d" % r for r in range(4)]
           + ["long-wire victim ring", "coupled ring X", "coupled ring Y", "Galois ring"]
-          + ["probe %d (%d stages)" % (k, 3 + 2 * k) for k in range(4)])
-P_CHAIN = set(range(12)) | {20, 21}           # enabled straight from the chain, not stopped by BYP
-PRB_BITS = (48, 49, 50, 51)                   # v6: the four probe rings in tb.v p_on / p_en
+          + ["probe %d (%d stages)" % (k, 3 + 2 * k) for k in range(4)]
+          + ["side-channel target", "leak amplifier"])
+# enabled straight from the chain, not stopped by BYP nor while shifting (v7: + the leak amplifier; the target is
+# stopped while the chain shifts, not by BYP)
+P_CHAIN = set(range(12)) | {20, 21, 53}
+P_BYP_FREE = P_CHAIN | {52}                   # on with BYP = 1 when enabled (not shifting)
+# v6: the four probe rings; v7: the target and its amplifier (all absent with SP_CHAOS_ODD) in tb.v p_on / p_en
+PRB_BITS = (48, 49, 50, 51, 52, 53)
+# v7: probe bits of structures not built (rings 14, 15; ageing rings >= NAGE): always 0
+GONE_BITS = {38, 39} | {40 + r for r in range(NAGE, 4)}
 
 
 def on_list(x):
@@ -736,10 +786,11 @@ async def test_reset_state(dut):
         c.skip("positive control of the ring probes (rings running)", "a running ring is an endless loop of "
                "unit delays in the cell models")
         await h.shift_cfg(full, keep_shift=True)
-    # still shifting: BYP is forced, so only the chain-driven heaters, fighting drivers and coupling are on
+    # still shifting: BYP is forced, so only the chain-driven heaters, fighting drivers and coupling are on (v7: and
+    # the leak amplifier; the target is stopped while the chain shifts)
     x = v(dut.p_on)
     exp_sh = probe_mask(sorted(P_CHAIN), md, co)
-    c.eq("while shifting: only quiet heaters, fighting drivers and coupling on", x, exp_sh)
+    c.eq("while shifting: only quiet heaters, fighting drivers, coupling and the leak amplifier on", x, exp_sh)
     # 5 ns after the last shift edge (clock high): reset asserted, 5 ns later CFG_SHIFT released (the clock gate
     # stays open through the reset); checked 34 ns after the edge, before the next rising edge moves the chain
     await Timer(5, unit="ns")
@@ -753,6 +804,7 @@ async def test_reset_state(dut):
     x = v(dut.p_on)
     c.eq("reset asserted, chain still full: every structure off", x, 0)
     c.eq("reset asserted, chain still full: the four probe rings off", None if x is None else (x >> 48) & 0xF, 0)
+    c.eq("reset asserted, chain still full: target and leak amplifier off", None if x is None else (x >> 52) & 3, 0)
     if x:
         dut._log.error(f"on during reset: {on_list(x)}")
     bad = 0
@@ -811,7 +863,9 @@ async def test_flops_known(dut):
             if not q.value.is_resolvable:
                 unknown.append(f"{inst._name} ({cell}) = {q.value}")
     hq = dut.p_handq.value
-    c.eq("delay-line capture flops and the chain's clock gate known (tb.p_handq)", hq.is_resolvable, True)
+    c.eq("delay-line capture flops, probe dividers and the chain's and target's clock gates known (tb.p_handq)",
+         hq.is_resolvable, True)
+    c.secret("v7: the target's R flops known (tb.u_peek)", dut.u_peek.r.value.is_resolvable)
     dut._log.info(f"{n} flip-flops and clock gates found in the netlist; hand cells {hq}")
     c.true("flops found in the netlist", n > 100, f"{n}")
     c.eq("flops still unknown after the reset", unknown[:20], [])
@@ -843,16 +897,17 @@ async def test_ring_sources(dut):
     c = Chk(dut, "ring sources")
     co = await co_present(h)
     T = 400 * CLK_NS
+    allen = ALL_EN if co else ALL_EN & ~HOLD_MASK   # v7: bits 61, 62 are DL_HOLD (would hold the read byte)
     for n in range(2, 31):
         for on in (1, 0):
-            w = ALL_EN if on else ALL_EN & ~(1 << SRC_EN[n])
+            w = allen if on else allen & ~(1 << SRC_EN[n])
             w = fld(fld(w, F_SELA, 5, n), F_SELB, 5, n)
             await h.shift_cfg(w)
             a0, b0 = await h.rdall()
             await h.gate_cycles(400)
             a1, b1 = await h.rdall()
             na, nb = (a1 - a0) & 0xFFFF, (b1 - b0) & 0xFFFF
-            if (n in (23, 24, 25) and not co) or (n >= S_PRB and co):
+            if (n in (23, 24, 25) and not co) or (n >= S_PRB and co) or n in GONE_SRC:
                 c.eq(f"source {n} (block not built in) counts 0", (na, nb), (0, 0))
             elif not on:
                 c.eq(f"source {n} with its enable off counts 0 (A)", na, 0)
@@ -872,10 +927,13 @@ EN_PROBE = {F_RING + r: 24 + r for r in range(16)}
 EN_PROBE.update({F_AGE + r: 40 + r for r in range(4)})
 EN_PROBE.update({F_QH + g: [4 * g + u for u in range(4)] for g in range(3)})
 EN_PROBE.update({F_NH + g: [12 + 4 * g + u for u in range(4)] for g in range(2)})
-EN_PROBE.update({F_LW: 44, F_CH: 23, F_GARO: 47, F_ODD + 4: 45, F_ODD + 5: 46, F_ODD + 6: 21})
-# bits 56-59: v6 probe enables (probe rings 48-51); with SP_CHAOS_ODD the oddities' fen (56) and ten (59) instead
-EN_PROBE_CO = {F_ODD: 20, F_ODD + 3: 22}
+EN_PROBE.update({F_LW: 44, F_GARO: 47})
+# bits 54 and 56-62: with SP_CHAOS_ODD the chaotic network (54) and the oddities (fen 56, ten 59, rings X / Y 60 / 61,
+# coupling 62); otherwise v6 probe enables 56-59 (probe rings 48-51) and v7 leak amplifier 54 (53), target 60 (52),
+# DL_HOLD 61 / 62 (no structure)
+EN_PROBE_CO = {F_ODD: 20, F_ODD + 3: 22, F_CH: 23, F_ODD + 4: 45, F_ODD + 5: 46, F_ODD + 6: 21}
 EN_PROBE_PRB = {F_PRB + k: 48 + k for k in range(4)}
+EN_PROBE_PRB.update({F_AMP: 53, F_TGT: 52, F_HOLD: [], F_HOLD + 1: []})
 
 
 CO_BITS = (20, 21, 22, 23, 45, 46)            # fighting drivers, coupling, threshold inverter, chaos, rings X / Y
@@ -884,7 +942,8 @@ CO_BITS = (20, 21, 22, 23, 45, 46)            # fighting drivers, coupling, thre
 def probe_mask(bits, md=True, co=True):
     m = 0
     for b in (bits if isinstance(bits, list) else [bits]):
-        if (md or not (b < 12 or b in (20, 21))) and (co or b not in CO_BITS) and (not co or b not in PRB_BITS):
+        if (md or not (b < 12 or b in (20, 21))) and (co or b not in CO_BITS) and (not co or b not in PRB_BITS) \
+                and b not in GONE_BITS:
             m |= 1 << b
     return m
 
@@ -921,12 +980,12 @@ async def test_enable_map(dut):
             x = v(dut.p_on)
         c.eq(f"chain bit {bit} alone: structures on", None if x is None else on_list(x), on_list(exp))
     allw = (ALL_EN | sum(1 << (F_QH + g) for g in range(3)) | sum(1 << (F_NH + g) for g in range(2))
-            | (1 << (F_ODD + 3)) | (1 << (F_ODD + 6)) | (1 << F_ODD) | 1)
+            | (1 << (F_ODD + 3)) | (1 << (F_ODD + 6)) | (1 << F_ODD) | (1 << F_AMP) | (1 << F_TGT) | 1)
     await h.shift_cfg(allw)
     await Timer(20, unit="ns")
-    exp = probe_mask(list(range(12)) + [20, 21], md, co)
+    exp = probe_mask(sorted(P_BYP_FREE), md, co)
     x = v(dut.p_on)
-    c.eq("all enables with BYP = 1: only quiet heaters, fighting drivers, coupling on",
+    c.eq("all enables with BYP = 1: only quiet heaters, fighting drivers, coupling, target and amplifier on",
          None if x is None else on_list(x), on_list(exp))
     await h.shift_cfg(0)
     c.eq("all off after shifting zeros", v(dut.p_on), 0)
@@ -1220,10 +1279,12 @@ async def reset_checks(dut, c, label, en=True):
     x = v(dut.p_on)
     c.eq(f"{label}: every structure off", None if x is None else on_list(x), [])
     c.eq(f"{label}: the four probe rings off", None if x is None else (x >> 48) & 0xF, 0)
+    c.eq(f"{label}: target and leak amplifier off", None if x is None else (x >> 52) & 3, 0)
     if en:
         x = v(dut.p_en)
         c.eq(f"{label}: every enable off (not only bypassed)", None if x is None else on_list(x), [])
         c.eq(f"{label}: the four probe enables off", None if x is None else (x >> 48) & 0xF, 0)
+        c.secret(f"{label}: target register R cleared", v(dut.u_peek.r) == 0)
 
 
 @cocotb.test()
@@ -1348,12 +1409,34 @@ async def test_structure(dut):
     rt = [0, 0, 3, 9, 1, 2, 4, 5, 6, 7, 8, 14, 10, 11, 0, 0]
     rl = [28, 28, 10, 8, 20, 14, 4, 3, 3, 16, 8, 10, 10, 4, 28, 20]
     for r in range(16):
-        if rt[r] == 9:
+        if r >= NR:   # v7: rings 14 and 15 are not built
+            st = [t for n, t in cm.items() if re.search(rf"u_rings\.g_r\[{r}\]\.", n)]
+            c.eq(f"ring {r}: not built in v7", len(st), 0)
+        elif rt[r] == 9:
             st = [t for n, t in cm.items() if re.search(rf"u_rings\.g_r\[{r}\]\.g_on\.u_ring\.g_str\.g_st\[\d+\]\.pk_c$", n)]
             c.eq(f"ring {r} (self-timed): maj3 stages", (sorted(set(st)), len(st)), (["maj3_1"], rl[r]))
         else:
             st = [t for n, t in cm.items() if re.search(rf"u_rings\.g_r\[{r}\]\.g_on\.u_ring\.g_conv\.g_st\[\d+\]\..*pk_c$", n)]
             c.eq(f"ring {r}: stage cells", (sorted(set(st)), len(st)), ([types[rt[r]]], rl[r]))
+    for r in range(4):
+        st = [t for n, t in cm.items() if re.search(rf"u_age\.g_r\[{r}\]\.u_ring\.g_conv\.g_st\[\d+\]\..*pk_c$", n)]
+        c.eq(f"ageing ring {r}", (sorted(set(st)), len(st)), (["inv_1"], 18) if r < NAGE else ([], 0))
+    # v7 side-channel target: R (8 dfrtp_1), the key stage (8 xor2), two S-boxes of 13 cells, the amplifier
+    # (8 and2_4 + 8 inv_1 loads) and the clock gate (function and loads of every net: scripts/netcheck.py)
+    tp = r"u_tgt\."
+    if any(re.search(tp, n) for n in cm):
+        for what, pat, exp in (("R flops", r"g_r\[\d\]\.pk_r$", (["dfrtp_1"], 8)),
+                               ("amplifier drivers", r"g_r\[\d\]\.pk_ad$", (["and2_4"], 8)),
+                               ("amplifier dummy loads", r"g_r\[\d\]\.pk_al$", (["inv_1"], 8)),
+                               ("key stage", r"g_k\[\d\]\.g_t\.u_kx$", (["xor2"], 8)),
+                               ("clock gate", r"u_icg\.u_icg$", (["dlclkp_1"], 1))):
+            got = [re.sub(r"_\d+$", "", t) if what == "key stage" else t for n, t in cm.items() if re.search(tp + pat, n)]
+            c.eq(f"target {what}", (sorted(set(got)), len(got)), exp)
+        for s in range(2):
+            sb = sorted(t for n, t in cm.items() if re.search(tp + rf"g_s\[{s}\]\.u_sb\.pk_g\d+$", n))
+            c.eq(f"target S-box {s}: 13 cells", sb, sorted(["xor2_1"] * 4 + ["xnor2_1"] * 5 + ["nand2_1"] * 2 + ["nor2_1"] * 2))
+    else:
+        c.true("target present (SP_CHAOS_ODD builds have none)", any(".u_odd." in k for k in cm))
     ld = [t for n, t in cm.items() if re.search(r"u_rings\.g_r\[11\]\..*pk_ld$", n)]
     c.eq("ring 11: one inv_8 load per stage", (sorted(set(ld)), len(ld)), (["inv_8"], 10))
     co = any(".u_odd." in k for k in cm)
@@ -1363,4 +1446,274 @@ async def test_structure(dut):
         c.eq(f"{name}: stages", len([1 for k in cm if re.search(pat, k)]), n)
     nl = [t for n, t in cm.items() if re.search(r"u_lat\.u_(st|os)\.g_c\[\d+\]\..*pk_[ab]$", n)]
     c.eq("latch cells: 80 nand3_1", (sorted(set(nl)), len(nl)), (["nand3_1"], 80))
+    c.done()
+
+
+# ======================================================================================== v7 side-channel target
+# R and the amplifier wires are read through tb.u_peek (not dumped).  Never print R, the key or anything computed
+# from them: the checks report counts, or use Chk.secret.
+def peek_r(dut):
+    return v(dut.u_peek.r)
+
+
+async def target_step(dut, x):
+    """ui_in = x while the clock is low (5 ns after the falling edge); returns after the next rising edge (+5 ns),
+    when R has taken S(x ^ K) if the target runs."""
+    await FallingEdge(dut.clk)
+    await Timer(5, unit="ns")
+    dut.ui_in.value = x
+    await RisingEdge(dut.clk)
+    await Timer(5, unit="ns")
+
+
+@cocotb.test()
+async def test_target_sbox(dut):
+    """Side-channel target (v7): the key in src/sp_secret.vh matches the published commitment; with the target
+    enabled (chain bit 60) R takes {S(in[7:4] ^ K[7:4]), S(in[3:0] ^ K[3:0])} at every rising clock edge, for all 256
+    inputs and then random ones, and only at the rising edge (it does not follow ui_in in between).  Every level:
+    RTL (behavioural table), cell models and gate level (the hand-instantiated S-box cells)."""
+    h, _ = await start(dut)
+    c = Chk(dut, "target S-boxes")
+    if await co_present(h):
+        dut._log.warning("SP_CHAOS_ODD build: no side-channel target, nothing to check")
+        c.done()
+        return
+    key = secret_key()
+    c.secret("the key in src/sp_secret.vh matches the published commitment (docs/REGISTERS.md section 8)",
+             key_matches_commitment(key))
+    c.secret("R is 0 after the reset", peek_r(dut) == 0)
+    await h.shift_cfg(fld(fld(0, F_BYP, 1, 1), F_TGT, 1, 1))
+    rng = random.Random(1)
+    seq = list(range(256))
+    rng.shuffle(seq)
+    seq += [rng.randrange(256) for _ in range(200)]
+    wrong = unknown = early = 0
+    prev = peek_r(dut)
+    for x in seq:
+        await FallingEdge(dut.clk)
+        await Timer(5, unit="ns")
+        dut.ui_in.value = x
+        await Timer(10, unit="ns")
+        early += peek_r(dut) != prev          # a register: no change until the rising edge
+        await RisingEdge(dut.clk)
+        await Timer(5, unit="ns")
+        r = peek_r(dut)
+        if r is None:
+            unknown += 1
+        elif r != target_r(x, key):
+            wrong += 1
+        prev = r
+    c.eq(f"R unknown after a rising edge (of {len(seq)})", unknown, 0)
+    c.eq(f"R different from S(in ^ K) after a rising edge (of {len(seq)} inputs, all 256 included)", wrong, 0)
+    c.eq(f"R changed while ui_in changed between edges (of {len(seq)})", early, 0)
+    await h.shift_cfg(0)
+    c.done()
+
+
+@cocotb.test()
+async def test_target_hold(dut):
+    """Side-channel target: with chain bit 60 = 0 the target's clock is gated off and R holds whatever ui_in does;
+    while the chain shifts it also holds with bit 60 = 1 (the core stops it, so a reconfiguration is quiet); enabled
+    again it follows S(in ^ K)."""
+    h, _ = await start(dut)
+    c = Chk(dut, "target hold")
+    if await co_present(h):
+        dut._log.warning("SP_CHAOS_ODD build: no side-channel target, nothing to check")
+        c.done()
+        return
+    key = secret_key()
+    rng = random.Random(2)
+    on = fld(fld(0, F_BYP, 1, 1), F_TGT, 1, 1)
+    await h.shift_cfg(on)
+    for _ in range(40):
+        await target_step(dut, rng.randrange(256))
+    await h.shift_cfg(fld(0, F_BYP, 1, 1))
+    r0 = peek_r(dut)
+    c.secret("R known after the target was disabled", r0 is not None)
+    changed = 0
+    for _ in range(150):
+        await target_step(dut, rng.randrange(256))
+        changed += peek_r(dut) != r0
+    c.eq("R changed while the target was disabled (clocks of 150)", changed, 0)
+    await h.shift_cfg(on, keep_shift=True)        # bit 60 = 1, CFG_SHIFT still 1: the chain keeps shifting
+    r1 = peek_r(dut)
+    changed = 0
+    for _ in range(20):
+        await target_step(dut, rng.randrange(256))
+        changed += peek_r(dut) != r1
+    c.eq("R changed while the chain shifted with bit 60 = 1 (clocks of 20)", changed, 0)
+    h.uio &= ~0x3
+    dut.uio_in.value = h.uio
+    await h.shift_cfg(on)
+    wrong = 0
+    for _ in range(30):
+        x = rng.randrange(256)
+        await target_step(dut, x)
+        wrong += peek_r(dut) != target_r(x, key)
+    c.eq("enabled again: R different from S(in ^ K) (clocks of 30)", wrong, 0)
+    await h.shift_cfg(0)
+    c.done()
+
+
+@cocotb.test()
+async def test_target_amplifier(dut):
+    """Leak amplifier (chain bit 54), seen at the eight and2_4 outputs: off, every wire stays 0 while R changes; on,
+    wire i carries R bit i after every edge (a swapped, missing, stuck or inverted wire shows); on with the target
+    stopped, the wires hold R; off again, 0.  Its enable alone is also in test_enable_map and the reset tests."""
+    h, _ = await start(dut)
+    c = Chk(dut, "leak amplifier")
+    if await co_present(h):
+        dut._log.warning("SP_CHAOS_ODD build: no side-channel target, nothing to check")
+        c.done()
+        return
+    rng = random.Random(4)
+    base = fld(0, F_BYP, 1, 1)
+
+    async def steps(word, n, ok):
+        await h.shift_cfg(word)
+        bad = changes = 0
+        prev = peek_r(dut)
+        for _ in range(n):
+            await target_step(dut, rng.randrange(256))
+            r, a = peek_r(dut), v(dut.u_peek.aw)
+            bad += not ok(r, a)
+            changes += r != prev
+            prev = r
+        return bad, changes
+    bad, ch = await steps(base | (1 << F_TGT), 60, lambda r, a: a == 0)
+    c.eq("target on, amplifier off: wires 0 (violations in 60 clocks)", bad, 0)
+    c.true("target on, amplifier off: R changed meanwhile", ch >= 45, f"{ch} of 60 clocks")
+    bad, ch = await steps(base | (1 << F_TGT) | (1 << F_AMP), 60, lambda r, a: r is not None and a == r)
+    c.eq("target and amplifier on: wire i = R bit i (violations in 60 clocks)", bad, 0)
+    c.true("target and amplifier on: R changed meanwhile", ch >= 45, f"{ch} of 60 clocks")
+    bad, ch = await steps(base | (1 << F_AMP), 30, lambda r, a: r is not None and a == r)
+    c.eq("amplifier on, target off: wires hold R (violations in 30 clocks)", bad, 0)
+    c.eq("amplifier on, target off: R did not change (clocks of 30)", ch, 0)
+    bad, _ = await steps(base, 20, lambda r, a: a == 0)
+    c.eq("both off: wires 0 (violations in 20 clocks)", bad, 0)
+    c.done()
+
+
+@cocotb.test()
+async def test_target_no_leak(dut):
+    """No function of R reaches a pin.  The same input sequence (ui_in random every clock, so every read address and
+    bit select; the gate pin toggling with counters A and B on the board clock / 2; the delay line running; RAW_SEL
+    = 0) is run from a fresh reset with target and amplifier enabled and disabled, without and with DL_HOLD = 2.
+    Every output pin (uo_out, uio_out, uio_oe), sampled three times per clock, must be identical between enabled and
+    disabled, while R changed in nearly every clock of the enabled runs and never in the disabled ones.  This covers
+    every logic path from R to the pins (RTL and gate level); the supply side channel, the experiment itself, is not
+    modelled."""
+    h, _ = await start(dut)
+    c = Chk(dut, "target no leak")
+    if await co_present(h):
+        dut._log.warning("SP_CHAOS_ODD build: no side-channel target, nothing to check")
+        c.done()
+        return
+    rng = random.Random(3)
+    seq = [rng.randrange(256) for _ in range(300)]
+    base = fld(fld(fld(fld(0, F_BYP, 1, 1), F_SELA, 5, 1), F_SELB, 5, 1), F_DLEN, 1, 1)
+
+    def pins():
+        return str(dut.uo_out.value), str(dut.uio_out.value), str(dut.uio_oe.value)
+
+    async def run(on, hold):
+        await FallingEdge(dut.clk)
+        dut.rst_n.value = 0
+        dut.ui_in.value = 0
+        h.uio = 0
+        dut.uio_in.value = 0
+        await ClockCycles(dut.clk, 70)
+        await Timer(5, unit="ns")
+        dut.rst_n.value = 1
+        await ClockCycles(dut.clk, 3)
+        await h.shift_cfg(base | (on << F_TGT) | (on << F_AMP) | (hold << F_HOLD))
+        smp, nch, prev = [], 0, peek_r(dut)
+        for k, x in enumerate(seq):
+            await FallingEdge(dut.clk)
+            await Timer(3, unit="ns")
+            dut.ui_in.value = x
+            h.set_uio(2, (k // 23) & 1)
+            await Timer(4, unit="ns")
+            smp.append(pins())
+            await RisingEdge(dut.clk)
+            await Timer(1, unit="ns")
+            smp.append(pins())
+            await Timer(11, unit="ns")
+            smp.append(pins())
+            r = peek_r(dut)
+            nch += r != prev
+            prev = r
+        return smp, nch
+    for hold in (0, 2):
+        s_on, n_on = await run(1, hold)
+        s_off, n_off = await run(0, hold)
+        diff = sum(a != b for a, b in zip(s_on, s_off))
+        c.eq(f"DL_HOLD {hold}: pin samples that differ between target enabled and disabled (of {len(s_on)})", diff, 0)
+        c.true(f"DL_HOLD {hold}: R changed in the enabled run", n_on >= len(seq) * 3 // 4, f"{n_on} of {len(seq)} clocks")
+        c.eq(f"DL_HOLD {hold}: R changed in the disabled run (clocks)", n_off, 0)
+    h.set_uio(2, 0)
+    await h.shift_cfg(0)
+    c.done()
+
+
+@cocotb.test()
+async def test_dl_hold(dut):
+    """DL_HOLD (v7, chain bits 62:61): 1, 2, 3 put delay-line tap byte 7, 8, 9 on uo_out whatever RADDR (ui_in[4:0])
+    is, with the RAW pin (RAW_SEL = 0) carrying bit RBIT of that byte; 0 leaves the address to RADDR; while the chain
+    shifts the address is RADDR again, so the read-back works.  RTL: with the 18-cell pre-delay the behavioural line
+    reaches taps 0-14, so byte 8 differs from bytes 7 and 9 and the held byte is identified (bytes 7 and 9 carry the
+    same two patterns, a clock apart).  Gate level and cell models: unit delays, every tap reached, the three bytes
+    alike: only the hold itself is checked."""
+    h, _ = await start(dut)
+    c = Chk(dut, "DL_HOLD")
+    if await co_present(h):
+        dut._log.warning("SP_CHAOS_ODD build: no DL_HOLD, nothing to check")
+        c.done()
+        return
+    base = fld(fld(fld(0, F_BYP, 1, 1), F_DLEN, 1, 1), F_DLHI, 1, 1)
+    await h.shift_cfg(base)
+    await ClockCycles(dut.clk, 4)
+    ref = {}
+    for a in (7, 8, 9):                       # without the hold: each byte on two consecutive clocks
+        vals = set()
+        for _ in range(2):
+            await RisingEdge(dut.clk)
+            await Timer(15, unit="ns")
+            dut.ui_in.value = a
+            await Timer(5, unit="ns")
+            vals.add(v(dut.uo_out))
+        ref[a] = vals
+
+    async def sweep():
+        """within one clock: uo_out for all 32 RADDR (RBIT varied) and the RAW pin against bit RBIT"""
+        await RisingEdge(dut.clk)
+        await Timer(2, unit="ns")
+        seen, rawbad = set(), 0
+        for a in range(32):
+            rb = (a * 5) % 8
+            dut.ui_in.value = (rb << 5) | a
+            await Timer(1, unit="ns")
+            b, r = v(dut.uo_out), v(dut.uio_out)
+            seen.add(b)
+            rawbad += b is None or r is None or (r >> 7) != ((b >> rb) & 1)
+        return seen, rawbad
+    for hv in (1, 2, 3):
+        await h.shift_cfg(fld(base, F_HOLD, 2, hv))
+        await ClockCycles(dut.clk, 4)
+        seen, rawbad = set(), 0
+        for _ in range(2):
+            s, rb = await sweep()
+            c.eq(f"DL_HOLD {hv}: one value on uo_out for all 32 RADDR within a clock", len(s), 1)
+            seen |= s
+            rawbad += rb
+        c.eq(f"DL_HOLD {hv}: RAW pin = bit RBIT of the held byte (mismatches)", rawbad, 0)
+        if not STRUCT:
+            c.eq(f"DL_HOLD {hv}: the held byte is delay-line byte {6 + hv}", seen, ref[6 + hv])
+        else:
+            c.true(f"DL_HOLD {hv}: the held byte is a delay-line tap byte", None not in seen
+                   and seen <= (ref[7] | ref[8] | ref[9]), f"{seen}")
+    rb = await h.shift_cfg(base)
+    c.eq("chain read-back with DL_HOLD = 3 in the chain (the hold is off while shifting)", rb, fld(base, F_HOLD, 2, 3))
+    c.eq("DL_HOLD 0: RADDR selects again (identity byte)", await h.rd(R_ID), 0x53)
+    await h.shift_cfg(0)
     c.done()

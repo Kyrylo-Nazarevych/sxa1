@@ -20,10 +20,11 @@ LOG=$OUT/sim_${MODE}_p${PH}${TAG}.log
 SRC="$ROOT/src/sp_cells.v $ROOT/src/sp_core.v $ROOT/src/tt_um_kyrylo_nazarevych_sense.v"
 TB="-s tb_selfcheck $ROOT/test/tb_selfcheck.v"
 case $MODE in
-  behav) iverilog -g2012 -o $BIN -DSP_BEHAV -DSP_PHASE=$PH $DEFS $SRC $TB || exit 1 ;;
-  cells) iverilog -g2012 -o $BIN -DFUNCTIONAL -DSIM -DUNIT_DELAY=#1 -DSP_PHASE=$PH $DEFS \
+  # -I src: sp_core.v and tb_selfcheck.v include src/sp_secret.vh (v7)
+  behav) iverilog -g2012 -o $BIN -I$ROOT/src -DSP_BEHAV -DSP_PHASE=$PH $DEFS $SRC $TB || exit 1 ;;
+  cells) iverilog -g2012 -o $BIN -I$ROOT/src -DFUNCTIONAL -DSIM -DUNIT_DELAY=#1 -DSP_PHASE=$PH $DEFS \
            $PDKV/primitives.v $PDKV/sky130_fd_sc_hd.v $SRC $TB || exit 1 ;;
-  gl)    iverilog -g2012 -o $BIN -DFUNCTIONAL -DSIM -DUNIT_DELAY=#1 -DUSE_POWER_PINS -DGL -DSP_PHASE=$PH $DEFS \
+  gl)    iverilog -g2012 -o $BIN -I$ROOT/src -DFUNCTIONAL -DSIM -DUNIT_DELAY=#1 -DUSE_POWER_PINS -DGL -DSP_PHASE=$PH $DEFS \
            $PDKV/primitives.v $PDKV/sky130_fd_sc_hd.v $NET $TB || exit 1 ;;
 esac
 START=$(date +%s)
