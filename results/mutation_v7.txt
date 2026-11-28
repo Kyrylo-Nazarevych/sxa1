@@ -1,0 +1,69 @@
+# Fault injection of the v7 source (scripts/mutate.py, 28 Nov 2026): each fault applied to a copy of src/ and run through
+# the platform's cocotb test in RTL (behavioural cells; two runs at a time, 600 s wall limit) and with the PDK cell models
+# (CELLS=yes, behaves as the gate level; one at a time, 400 s wall limit, the 65,500-clock wrap test skipped), each run
+# with a 3 GB memory cap; then the structural signature of the elaborated faulty source (scripts/netcheck.py --signature,
+# which every layout run also checks). A fault is caught when a test fails, the run hangs (a closed zero-delay loop) or the
+# signature differs. The v6 faults that still apply (M01 and M19 do not: blocks not built; M11 left with v6), N01-N10 of
+# the v6 parts, and T01-T12 of the v7 side-channel target and DL_HOLD (T11 / T12 build the DL_HOLD option, SP_HOLD 1,
+# which the submitted build leaves out; T13 is that build without a fault and must pass). No line here gives the key or
+# any value of R: the target's checks print counts only, and the detail lines of the T faults are not copied.
+
+| Fault | Description | RTL (behavioural cells) | Cell models (as gate level) | Structural signature | Caught |
+|---|---|---|---|---|---|
+| M00 | no fault (baseline: must pass) | passes (as it must) | passes (as it must) | passes | control |
+| M01b | v5 adaptation of M01: sources 25/26 (chaotic, Galois) swapped | test_ring_bypass, test_ring_sources | test_ring_bypass | missed | yes |
+| M02 | SEL_A and SEL_B chain fields swapped | test_probe_bypass, test_probe_sources, test_status_gate | test_probe_bypass, test_status_gate | missed | yes |
+| M03 | quiet-heater field off by one (cfg[42:40]) | test_enable_map | test_enable_map | missed | yes |
+| M04 | counter bit 15 never toggles | test_counter_wrap, test_ring_sources, test_probe_dividers | missed | missed | yes |
+| M05 | ring enable polarity inverted | test_stopped_clock, test_beat, test_reset_state, test_ring_sources, test_enable_map, test_beat_retiming, test_reset_short | hang (caught) | missed | yes |
+| M06 | quiet heater enable polarity inverted | missed | test_reset_state, test_enable_map, test_reset_short, test_reset_clock_stopped | missed | yes |
+| M07 | quiet heater groups rotated | test_enable_map | test_enable_map | missed | yes |
+| M08 | DIV_A top select bit not connected | test_dividers, test_probe_dividers | test_dividers, test_probe_dividers | missed | yes |
+| M09 | gate synchroniser removed | test_status_gate | test_status_gate | missed | yes |
+| M10 | raw-pin bit select reversed | test_leaky_nodes, test_raw_bits | test_leaky_nodes, test_raw_bits | missed | yes |
+| M12 | beat flop not retimed to the board clock (v6: retiming flops on channel B's source) | test_beat_retiming | missed | missed | yes |
+| M13 | chain one flop longer (64) | test_chain, test_reset_short, test_reset_clock_stopped | test_chain, test_reset_short, test_reset_clock_stopped | missed | yes |
+| M14 | noisy heaters not stopped by BYP | test_reset_state, test_enable_map | hang (caught) | missed | yes |
+| M15 | leaky variants 1 and 2 readers swapped | missed | missed | caught | yes |
+| M16 | reset does not open the chain clock gate | test_identity, test_chain, test_reset_state, test_target_no_leak | hang (caught) | missed | yes |
+| M17 | ring bypass not forced while shifting / in reset | test_reset_state, test_reset_clock_stopped | hang (caught) | missed | yes |
+| M18 | Galois ring tap moved (stage 2 -> 3) | missed | missed | caught | yes |
+| M20 | glitch flag trip parity wrong | test_delay_line | missed | missed | yes |
+| M21 | latch force value inverted (force inputs swapped) | test_latches | test_latches | missed | yes |
+| M22 | counter A/B bytes visible while GATE = 1 | test_counters | test_counters | missed | yes |
+| M23 | AG_MODE bits swapped | test_aggressor | test_aggressor | missed | yes |
+| M24 | delay-line pre-delay select inverted | test_delay_line | missed | missed | yes |
+| N01 | probe tap moved: device-under-test clock from the ring's second-to-last node | missed | missed | caught | yes |
+| N02 | probe enable on the wrong bit: probe 2 enabled by chain bit 60 (unused) instead of 58 | test_ring_bypass, test_ring_sources, test_enable_map, test_probe_bypass, test_probe_sources | test_ring_bypass, test_enable_map, test_probe_bypass | missed | yes |
+| N03 | missing divider stage: probe 1 divides by 8 | test_ring_bypass, test_ring_sources, test_probe_bypass, test_probe_sources | test_ring_bypass, test_probe_bypass | caught | yes |
+| N04 | leaky node read bits swapped: nodes 3 and 4 of variant 2 | test_leaky_nodes | test_leaky_nodes | missed | yes |
+| N05 | the extra 16 leaky nodes (12-15 of each variant) not written | test_leaky_nodes | test_leaky_nodes | missed | yes |
+| N06 | status bit 1 from counter B's synchroniser | test_status_gate | test_status_gate | missed | yes |
+| N06b | status bit 1 from the gate pin itself (not synchronised) | test_status_gate | test_status_gate | missed | yes |
+| N07 | probe ring not stopped by the bypass (runs while shifting and in bypass) | test_ring_bypass, test_reset_state, test_enable_map, test_probe_bypass | hang (caught) | missed | yes |
+| N08 | probe outputs 0 and 1 swapped at the oscillator multiplexer | test_ring_sources, test_probe_bypass, test_probe_sources, test_probe_dividers | test_probe_bypass | missed | yes |
+| N09 | probe bypass source not gated by the probe's enable | test_probe_bypass | test_probe_bypass | missed | yes |
+| N10 | leaky nodes 8-15 of each variant: writer enable wired to the group's data driver (cell wiring only) | missed | test_leaky_nodes | missed | yes |
+| T01 | S-box output changed (behavioural table: entry 5, 0 -> 1; cells: the y2 gate XNOR -> XOR, y2 inverted) | test_target_sbox, test_target_hold | test_target_sbox, test_target_hold | caught | yes |
+| T02 | key bit 0 flipped in src/sp_secret.vh (the tests read the key from the same file) | test_target_sbox | test_target_sbox | caught | yes |
+| T02b | key bit 4 flipped where the core passes the key to the target (KEY ^ 0x10) | test_target_sbox, test_target_hold | test_target_sbox, test_target_hold | caught | yes |
+| T03 | R visible through the read multiplexer: R's parity on status bit 7 (new output port of the target) | test_target_no_leak | test_target_no_leak | caught | yes |
+| T04 | target enable on the wrong chain bit (62 instead of 60) | test_enable_map, test_target_sbox, test_target_hold, test_target_amplifier, test_target_no_leak | test_enable_map, test_target_sbox, test_target_hold, test_target_amplifier, test_target_no_leak | missed | yes |
+| T05 | R not held while the target is disabled (its clock gate always open) | test_target_sbox, test_target_hold, test_target_amplifier, test_target_no_leak | test_reset_state, test_enable_map, test_reset_short, test_reset_clock_stopped, test_target_sbox, test_target_hold, test_target_amplifier, test_target_no_leak | missed | yes |
+| T06 | leak amplifier always on | test_target_amplifier | test_reset_state, test_enable_map, test_reset_short, test_reset_clock_stopped, test_target_amplifier | missed | yes |
+| T07 | R not cleared by the reset | test_reset_short, test_reset_clock_stopped, test_target_sbox | test_reset_short, test_reset_clock_stopped, test_target_sbox | caught | yes |
+| T08 | S-box nibbles swapped (R[7:4] from the low input nibble) | test_target_sbox, test_target_hold | test_target_sbox, test_target_hold | caught | yes |
+| T09 | amplifier wires of R bits 0 and 1 swapped | test_target_amplifier | test_target_amplifier | caught | yes |
+| T10 | target and amplifier enables not forced off in reset (the gating the reset-type chain bits make redundant) | missed | missed | missed | **no** |
+| T11 | DL_HOLD one byte off (holds bytes 8, 9, 10 instead of 7, 8, 9; build with DL_HOLD) | test_dl_hold | test_dl_hold | missed | yes |
+| T12 | DL_HOLD also active while the chain shifts (breaks the chain read-back; build with DL_HOLD) | test_chain, test_reset_short, test_reset_clock_stopped, test_dl_hold | test_chain, test_reset_short, test_reset_clock_stopped, test_dl_hold | missed | yes |
+| T13 | control: DL_HOLD built (SP_HOLD 1) without a fault (must pass) | passes (as it must) | passes (as it must) | passes | control |
+
+Caught by at least one of the three: 45 of 46 faults.
+Notes: T10 is not caught and cannot be: chain bits 54 and 60 are reset-type flops, already 0 while rst_n is low, so the extra
+gating it removes is redundant (as the lead found for the probe enables in v6). T02 (a key bit flipped in src/sp_secret.vh) is
+invisible to the comparison of R with S(in ^ K), which reads the key from the same file; it is caught by the check of that key
+against the published commitment (test_target_sbox) and by the signature, which hashes the key wired in the netlist. T03 was first
+missed by the source signature (a generic Yosys cell, not a library cell, read R); netcheck.py now flags that, and the signature
+column is from that version (results/mutation_v7_signature.txt). The cell-model and RTL runs are results/mutation_v7_rtl.txt and
+results/mutation_v7_cells.txt (their own signature lines are from the earlier netcheck.py).

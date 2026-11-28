@@ -1,9 +1,26 @@
-# SXA-1: pin and configuration-chain map (architecture version 3, design version 6)
+# SXA-1: pin and configuration-chain map (architecture version 3, design version 7)
 
 Version 3 has no registers in the version-1 sense: pins are the direct controls, one serial chain holds the
 settings, and one read multiplexer, addressed straight from the input pins, puts any byte on `uo_out`.
 Source: `src/sp_core.v`, top `tt_um_kyrylo_nazarevych_sense`. Section numbers refer to `ARCHITECTURE.md` (sections 15,
-15a and 18). Changes against earlier builds are marked **v4**, **v5** and **v6**.
+15a, 18 and 19). Changes against earlier builds are marked **v4** to **v7**.
+
+**v7 (owner's decision, `ARCHITECTURE.md` section 19; DL_HOLD below is an option, not in the submitted build):**
+
+- **Rings 14 and 15 are removed** (the third and fourth plain inverter rings; rings 0 and 1 stay the identical
+  inverter twin). Counter codes 16 and 17 count 0; chain bits 33 and 34 have no effect. All other codes, chain bits
+  and read addresses are where they were, so a v6 host program works for everything that remains.
+- **Ageing pair 2/3 is removed** (one stressed ring and its resting twin stay: ageing rings 0 and 1, codes 18 and
+  19, bits 35 and 36). The owner's first choice was to keep both pairs if the layout stayed at or below 84 %
+  utilisation; with both pairs it reached 85.1 %, so the second pair went (`ARCHITECTURE.md` section 19). Codes 20 and
+  21 count 0; chain bits 37 and 38 have no effect.
+- **Side-channel target** for a key-recovery experiment (section 8): two PRESENT S-boxes into an 8-bit register R
+  that is never observable; enable on chain bit 60, a switchable **leak amplifier** on bit 54.
+- **DL_HOLD** (chain bits 62:61, section 8) is in the source but **not in the submitted build** (define `SP_HOLD`,
+  default 0): it would hold the read byte at a delay-line tap byte so the host could stream the taps while `ui_in`
+  carries the target's input, but with it the layout reached 84.65 % utilisation. In the submitted build bits 61 and
+  62 have no effect.
+- The version byte reads **0x74** (0x7C in the fallback build), so a host can tell v7 from v6 (0x64 / 0x6C).
 
 **v6 (owner's decision, `ARCHITECTURE.md` section 18):**
 
@@ -28,6 +45,7 @@ quiet heaters.
 |---|---|---|---|
 | `ui_in[4:0]` | in | RADDR | Read byte address (table 3); the byte appears on `uo_out` combinationally |
 | `ui_in[7:5]` | in | RBIT | Bit of the read byte that goes to the RAW pin when RAW_SEL = 0 |
+| `ui_in[7:0]` | in | (v7) | Also the input byte of the side-channel target (section 8) |
 | `uio[0]` | in | CFG_DIN | Chain data in |
 | `uio[1]` | in | CFG_SHIFT | Chain shift enable: the chain shifts on every rising board-clock edge while it is 1 |
 | `uio[2]` | in | GATE | Counters A and B count while it is 1 |
@@ -67,13 +85,16 @@ oscillator rate), the divided outputs start at divide-by-32, and the beat flop i
   board-clock cycles (or shift 63 zeros) to clear the whole chain.
 - **v4: what the reset guarantees without a clock.** While `rst_n` = 0 every enable is forced off whatever the
   chain holds: heaters, fighting drivers, rings, ageing rings, long-wire victim, coupled rings and coupling,
-  threshold inverter, chaotic network, Galois ring, **v6:** the four probe rings (and the bypass is forced). The chain
-  flops of everything that draws steady or large current - bits 39-43 (heater groups), 54, 55 (Galois ring) and
-  56-62 (**v6:** probe enables 56-59) - are reset-type flops cleared at once by `rst_n`, with or without a clock and
+  threshold inverter, chaotic network, Galois ring, **v6:** the four probe rings (and the bypass is forced), **v7:**
+  the side-channel target and its leak amplifier. The chain flops of everything that draws steady or large current -
+  bits 39-43 (heater groups), 54 (**v7:** leak amplifier), 55 (Galois ring) and 56-62 (**v6:** probe enables 56-59;
+  **v7:** target 60) - are reset-type flops cleared at once by `rst_n`, with or without a clock and
   however short the reset. The other chain bits are cleared only by shifting (63 clocks of reset), so after a short
   reset they still hold old values: shift a word in before relying on them.
 - **v4: counters and flops.** Counters A and B, their gate synchronisers, the beat flop and its retiming flops,
-  the leaky-node write synchroniser and (**v6**) the 16 probe divider flops are cleared asynchronously by `rst_n`.
+  the leaky-node write synchroniser, (**v6**) the 16 probe divider flops and (**v7**) the target's register R are
+  cleared asynchronously by `rst_n`.
+- **v7:** the side-channel target is also stopped while CFG_SHIFT = 1 (R holds).
 
 | cfg bits | Field | Meaning |
 |---|---|---|
@@ -83,8 +104,8 @@ oscillator rate), the divided outputs start at divide-by-32, and the beat flop i
 | 13:11 | DIV_A | DIV_A pin = counter A bit 4 + DIV_A |
 | 16:14 | DIV_B | DIV_B pin = counter B bit 4 + DIV_B |
 | 18:17 | RAW_SEL | RAW pin source (table 1) |
-| 34:19 | RING_EN | Ring r enable = bit 19 + r (ring list in `sp_core.v`) |
-| 38:35 | AGE_EN | Ageing rings 0-3 enable (pairs 0/1 and 2/3: stress one, rest its twin) |
+| 34:19 | RING_EN | Ring r enable = bit 19 + r (ring list in `sp_core.v`). **v7:** rings 14 and 15 are removed: bits 33 and 34 have no effect |
+| 38:35 | AGE_EN | Ageing rings 0-3 enable (pairs 0/1 and 2/3: stress one, rest its twin). **v7:** pair 2/3 is removed: bits 37 and 38 have no effect |
 | 41:39 | QH_GRP | Quiet heater groups: bit 39 units 0-3 (near the thermometer rings), 40 units 4-7 (mid), 41 units 8-11 (far) |
 | 43:42 | NH_GRP | Noisy heater groups: bit 42 units 0-3, 43 units 4-7 |
 | 44 | LEAK_VAL | Value written into the leaky nodes |
@@ -96,19 +117,26 @@ oscillator rate), the divided outputs start at divide-by-32, and the beat flop i
 | 50 | DL_FALL | Capture on the falling clock edge |
 | 51 | LW_EN | Long-wire victim ring enable |
 | 53:52 | AG_MODE | Aggressor level for the long-wire pair and leaky variant 3: 0 low, 1 high, 2 clk/2, 3 inverted clk/2 |
-| 54 | - | No effect (chaotic network enable with `SP_CHAOS_ODD`) |
+| 54 | AMP_EN | **v7:** leak amplifier of the side-channel target (section 8). Asynchronously reset, forced off while `rst_n` = 0. (Chaotic network enable with `SP_CHAOS_ODD`) |
 | 55 | GARO_EN | Galois ring enable |
 | 59:56 | PRB_EN | **v6:** counter-limit probe k enable = bit 56 + k (k = 0, 1, 2, 3: rings of 3, 5, 7, 9 stages). Asynchronously reset, forced off while `rst_n` = 0 |
-| 62:60 | - | No effect (with `SP_CHAOS_ODD` bits 56-62 are the oddities of v4: 56 fighting-driver enable, 57 driver A data, 58 driver B data, 59 threshold inverter enable, 60 coupled ring X, 61 ring Y, 62 coupling on; that build has no probe) |
+| 60 | TGT_EN | **v7:** side-channel target enable (section 8): R is clocked on every rising board-clock edge while it is 1; 0: R holds and nothing in the target switches. Asynchronously reset, forced off while `rst_n` = 0 and while CFG_SHIFT = 1 |
+| 62:61 | - | No effect in the submitted build. (**v7** option DL_HOLD, built only with `SP_HOLD=1`: 1, 2, 3 hold the read byte at delay-line tap byte 7, 8, 9 whatever RADDR is, inactive while CFG_SHIFT = 1; section 8) |
+
+With `SP_CHAOS_ODD` (not submitted) bits 54 and 56-62 are the chaotic network and the oddities of v4 (56 fighting-driver
+enable, 57 driver A data, 58 driver B data, 59 threshold inverter enable, 60 coupled ring X, 61 ring Y, 62 coupling
+on); that build has neither the probe nor the target.
 
 The chain is the same 63 bits in every phase; bits of absent blocks have no effect.
 
-## 3. Read addresses (RADDR = `ui_in[4:0]`), v6 map
+## 3. Read addresses (RADDR = `ui_in[4:0]`), v6 map (unchanged in v7)
+
+**v7:** nothing of the side-channel target is in this map.
 
 | Addr | Byte |
 |---|---|
 | 0 | Identity 0x53 |
-| 1 | Version 0x60 + phase (**0x64** for the submitted design; v5: 0x30 + phase); + 0x08 in the fallback build without two-driver nets (`SP_NO_MULTIDRIVE`; it removes only the 12 quiet heaters): 0x6C |
+| 1 | Version 0x70 + phase (**0x74** for the submitted design; v6: 0x60 + phase, v5: 0x30 + phase); + 0x08 in the fallback build without two-driver nets (`SP_NO_MULTIDRIVE`; it removes only the 12 quiet heaters): 0x7C |
 | 2 | Status: [0] chain output, [1] **v6:** the gate as counter A's synchroniser sees it (v5: counter C's), [2] glitch flag, [3] beat flop (retimed by two flops), [4] delay-line launch value of the last capture (cq) |
 | 3, 4 | Counter A bits 7:0, 15:8 (0 while GATE = 1) |
 | 5, 6 | Counter B (0 while GATE = 1) |
@@ -133,7 +161,10 @@ example a probe in bypass, one edge per 32 clocks) wait at least two of its peri
 
 **Delay-line taps** are raw: tap i is inverted i + 1 times, so a reached tap reads cq XOR ((i + 1) AND 1) and an
 unreached one the opposite; the edge is where the alternation breaks. In stream mode the host simply keeps RADDR
-on 7, 8 or 9: a new sample every clock (it inverts from clock to clock as the launch flop toggles). The glitch
+on 7, 8 or 9: a new sample every clock (it inverts from clock to clock as the
+launch flop toggles). The edge lies in the taps only when the capture comes about 5 to 16 ns after the rising edge
+(pre-delay plus taps; typical corner 6.7-11.2 ns; ESTIMATED from the liberty delays and the simulated corner spread):
+in practice DL_FALL = 1 with the clock's high time set to that. The glitch
 flag (sticky) is set when the edge misses tap 12 in some clock.
 
 ## 4. Counter sources (SEL_A, SEL_B)
@@ -142,8 +173,10 @@ flag (sticky) is set when the edge misses tap 12 in some clock.
 |---|---|
 | 0 | none (0) |
 | 1 | board clock / 2 (a flop toggling on the falling clock edge): exact known count = gate cycles / 2 |
-| 2-17 | rings 0-15 (2 = reference A, 3 = reference B, 4 = NAND4 ring, 5 = self-timed, ...; list in `sp_core.v`); ring 11 (code 13) is 10 stages of `inv_1`, each loaded by the input of one extra `inv_8` (about 20 fF) |
-| 18-21 | ageing rings 0-3 |
+| 2-15 | rings 0-13 (2 = reference A, 3 = reference B, 4 = NAND4 ring, 5 = self-timed, ...; list in `sp_core.v`); ring 11 (code 13) is 10 stages of `inv_1`, each loaded by the input of one extra `inv_8` (about 20 fF) |
+| 16, 17 | **v7:** none (rings 14 and 15 removed): count 0 |
+| 18, 19 | ageing rings 0, 1 (the pair that stays) |
+| 20, 21 | **v7:** none (ageing pair 2/3 removed): count 0 |
 | 22 | long-wire victim ring (24 stages after the head) |
 | 23, 24 | coupled ring pair X, Y (not built in v5 / v6: count 0) |
 | 25 | chaotic network (not built in v5 / v6: counts 0) |
@@ -208,3 +241,69 @@ Four rings, each followed by a ripple divider of four toggle flops (divide by 16
   most about 380 MHz into counter A or B and 11.9 MHz on a DIV pin at its smallest setting (pad limit 33 MHz).
 - A running probe draws a few tenths of a milliampere and switches at GHz rates: like a small noisy heater. Run one
   at a time and keep them off during sensitive measurements.
+
+## 8. Side-channel target and DL_HOLD (v7)
+
+A known cryptographic target for a key-recovery (side-channel) experiment: can the chip's own delay-line sampler, an
+outside near-field probe or a supply shunt see enough of its switching current to recover an 8-bit key?
+
+**Function.** On every rising board-clock edge while TGT_EN (chain bit 60) = 1:
+
+    R <= { S(ui_in[7:4] ^ K[7:4]), S(ui_in[3:0] ^ K[3:0]) }
+
+S is the 4-bit PRESENT S-box (S(0..F) = C 5 6 B 9 0 A D 3 E F 8 4 7 1 2), K the 8-bit key, R an 8-bit register of
+reset-type flops (0 after reset). The host sets `ui_in`; that the same pins also choose the read byte does not
+matter to the target. TGT_EN = 0 gates R's clock off: R holds, nothing in the target switches, it adds no noise to
+other experiments. TGT_EN is forced off while `rst_n` = 0 and while CFG_SHIFT = 1.
+
+**Rules.**
+
+- **R is never observable**, on any pin or through the read multiplexer, not as parity or any other function of it:
+  anything observable would make the key trivially computable and destroy the experiment. The target module has no
+  output port; the structural check of every layout (`scripts/netcheck.py`) confirms in the laid-out netlist that R,
+  the S-box nets and the amplifier wires reach nothing but the target's own cells and dummy loads, and the cocotb
+  test `test_target_no_leak` confirms that every output pin is identical with the target on and off for the same
+  input sequence (RTL and gate level). The only channel is the physical one under study: supply current, supply
+  dip, electromagnetic field.
+- **The key is in the public source** (`src/sp_secret.vh`, whose first line says not to open it until the
+  key-recovery experiment is done) **and is secret only by agreement.** No document, test log, result file or commit
+  message gives its value; the tests read it from that file at run time and print only counts.
+- **Commitment.** SHA-256 of the string `sxa1-key:` followed by the key as two lowercase hex digits:
+
+      eb8805df4707798d214571102c3410598a47f1a1c0e488f8c8cb050f04c52145
+
+  After the experiment, `sxa1-key:` + the recovered key must hash to this. (With only 256 possible keys this proves
+  which key was used; it does not hide it from anyone who tries all 256: the secrecy is by agreement.) The cocotb test
+  and the structural signature check the key in the source and the key wired in the netlist against it, printing
+  only match or mismatch.
+
+**Structure** (hand-instantiated cells, protected `pk_` names so the flow neither removes, resizes nor buffers them;
+checked by the structural signature): a key stage of eight `xor2_1` whose second inputs are tied to 1 or 0 by the
+key bits (the same cells for every key); two S-boxes of 13 cells each (9 XOR / XNOR, 2 NAND2, 2 NOR2; the signature
+evaluates both networks for all 16 inputs); R as eight `dfrtp_1` on their own clock gate (`dlclkp_1`); 588 µm² in
+all (synthesis).
+
+**Leak amplifier** (AMP_EN, chain bit 54; off after reset): each R bit also drives an `and2_4` (R & AMP_EN) into a
+long dummy wire that ends in an `inv_2` whose output goes nowhere. The eight dummy loads are placed about 110 µm from
+the drivers, so each amplifier wire runs across much of the tile (lengths and extracted capacitance: `results/layout_v7.txt`). With AMP_EN = 0 the drivers' outputs
+stay 0 and only R and the drivers' input pins switch (plain leakage); with AMP_EN = 1 every R bit that changes also
+charges or discharges its long wire. Comparing the two is part of the experiment.
+
+**The read address and self-listening.** Streaming the delay-line taps needs RADDR (= `ui_in[4:0]`) at 7, 8 or 9.
+While it streams, the target's low input nibble is therefore fixed (7 = 0111, 8 = 1000 or 9 = 1001: no switching to
+learn the low key nibble from) and the high nibble sees only `ui_in[7:5]` with bit 4 = 0 (8 values). The chip can
+listen to itself for the **high key nibble**; the low nibble needs an outside probe or a supply shunt, where `ui_in`
+is free (`host/cpa_sim.py --mode raddr8` simulates the streaming case). The option **DL_HOLD** (define `SP_HOLD=1`,
+chain bits 62:61) removes this limit: 1, 2, 3 hold the read byte at tap byte 7, 8, 9 whatever RADDR is (inactive while
+CFG_SHIFT = 1, so the read-back works), and with DL_EN = 0 it also keeps `uo_out` static during probe or shunt
+measurements. It is tested (cocotb `test_dl_hold`, faults T11 / T12) but **not in the submitted build**: with it the
+layout reached 84.65 % utilisation, against 84.46 % without it (`ARCHITECTURE.md` section 19).
+
+**Recommended settings for self-listening** (the delay line sees the supply dip caused by R; reasoning in
+`ARCHITECTURE.md` section 19): BYP = 1 (rings off), TGT_EN = 1, AMP_EN as wanted, DL_EN = 1, **DL_FALL = 1** (capture
+on the falling edge; a rising-edge capture comes a full period after the launch, long after the edge has passed all
+taps at any board clock rate), DL_HI and the clock's high time chosen so that the edge lands in the streamed tap
+byte (about 6.7-8.0 ns after the rising edge with DL_HI = 0, 9.9-11.2 ns with DL_HI = 1, typical corner, ESTIMATED),
+RADDR = that byte with `ui_in[7:5]` random (the high-nibble attack), RAW_SEL = 3 (RAW pin quiet). Change `ui_in`
+while the clock is low, so that only R's clocked switching (and the amplifier's) falls inside the sampler's window.
+How to run the experiment and analyse it: `docs/info.md` and `host/cpa_sim.py`.

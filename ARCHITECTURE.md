@@ -462,3 +462,188 @@ simulated `dfxtp_1` + `inv_1` toggle stage without wiring)**:
 estimate **(ESTIMATED)**.
 
 **Lead's own check of version 6 (28 Nov 2026, fresh export of commit `8c470ec`).** The platform's cocotb test at RTL: 24 pass, 2 skipped, 0 fail; at gate level on the v6 main netlist: 21 pass, 5 skipped, 0 fail. Own faults: probes 2 and 3 swapped at the counter multiplexer, caught; version byte left at the v5 value, caught; leaky-node bytes shifted by one bit, caught; probe enables not forced off in reset, not caught, and cannot be: chain bits 56 to 62 are reset-type flops, so that gating is redundant. GitHub on `8c470ec`: gds, precheck, gl_test, viewer, test and docs all green. Not re-run by the lead: the layout builds and the fault-injection table. Note on area: the GHz probe synthesised to 671 µm², not the lead's earlier estimate of about 250 µm² (its 16 divider flops are reset-type flops for the gate-level test); utilisation is 82.9 %.
+
+## 19. Version 7 (branch `v7`) — supersedes section 18 where they differ
+
+Owner's decision, lead's design, built and checked by an agent on the branch `v7`; version 6 stays submitted at the
+tag `v6-submitted` and is the fallback. Figures from that agent's runs (`results/areas_v7.txt`, `results/layout_v7.txt`,
+`results/layout_v7_fallback.txt`, `results/mutation_v7.txt`, `results/cpa_sim_v7.txt`); the lead has not re-checked
+them yet. Pin, chain and read map: `docs/REGISTERS.md` (v7 notes at the top, section 8 for the target).
+
+**What changed.**
+
+1. **Rings 14 and 15 removed** (the third and fourth plain inverter rings; rings 0 and 1 stay the identical inverter
+   twin): counter codes 16 and 17 count 0, chain bits 33 and 34 have no effect.
+2. **Ageing pair 2/3 removed** (pair 0/1 stays: codes 18, 19, bits 35, 36; codes 20, 21 count 0, bits 37, 38 have
+   no effect). The owner's revised rule was to keep both pairs if main and fallback both stay at or below 84 %
+   utilisation; the first attempt, with both pairs, reached 85.1 % (table below), so the second pair went. The
+   number of ageing rings is the top's define `SP_NAGE` (default 2; 4 restores the pair), and the tests, the testbench
+   generator and the structural signature read it from there.
+3. **Side-channel target** (`sp_target`, `sp_sbox` in `src/sp_cells.v`; `docs/REGISTERS.md` section 8): on every
+   rising board-clock edge while chain bit 60 is 1, R <= {S(ui[7:4] ^ K[7:4]), S(ui[3:0] ^ K[3:0])}, S the PRESENT
+   S-box, K an 8-bit key from Python's `secrets` module in `src/sp_secret.vh` (first line: do not open before the
+   experiment is done; included by `sp_core.v`; public by agreement only; SHA-256 commitment in REGISTERS.md section
+   8). Cells: a key stage of eight `xor2_1` tied to the target's own `conb_1` by the key bits (the same cells for
+   every key, so no cell count or name depends on it); two S-boxes of 13 cells each (the bitsliced form, 9 XOR /
+   XNOR, 2 NAND2, 2 NOR2, 93.8 µm² each; evaluated exhaustively against the table before use); R as eight `dfrtp_1` on
+   their own `dlclkp_1`; enable forced off in reset and while the chain shifts (R holds, nothing switches). The
+   module has no output port. 588 µm² in all (synthesis).
+4. **Leak amplifier** (chain bit 54): per R bit an `and2_4` (R & enable) into a long dummy wire ending in an `inv_2`
+   (the area of an `inv_1`, twice its input capacitance and gate area: half the antenna ratio of the long wire).
+   Steered placement: the eight loads about 110 µm from the drivers; the target itself is not steered (below).
+5. **DL_HOLD** (chain bits 62:61; proposed by the agent, see "Self-listening" below) holds the read byte at
+   delay-line tap byte 7, 8 or 9 whatever RADDR is, inactive while the chain shifts. It is in the source and tested
+   (define `SP_HOLD=1`) but **not in the submitted build**: with it the second attempt reached 84.65 % utilisation
+   (without it, attempt 3a: 84.46 %; synthesis about 60 µm² of glue). In the submitted build chain bits 61 and 62
+   have no effect.
+6. **Version byte 0x74** (fallback 0x7C).
+
+**Self-listening: does the delay-line sampler see R switch?** **(ESTIMATED throughout: liberty delays of the typical
+corner, the circuit-simulation tap delay and corner spread of section 13, and the floorplan of this layout; nothing
+here is measured.)**
+
+- *The sampler's window.* The launch flop toggles on the rising edge; the edge runs through the pre-delay
+  (`dlygate4sd3_1`, 0.50-0.54 ns each at 0.5-3 fF in the liberty: 12 cells about 6.4 ns, 18 cells about 9.6 ns, plus
+  about 0.25 ns for the buffer and the select multiplexer) and the 24 taps (53 ps each with a capture flop on the
+  node, simulated): it crosses the taps 6.7-8.0 ns (DL_HI = 0) or 9.9-11.2 ns (DL_HI = 1) after the rising edge at
+  the typical corner, about 1.45 times later at the slow corner and 0.7 times at the fast one. The captured position
+  integrates the cells' speed over the whole window from launch to capture.
+- *Rising-edge capture (DL_FALL = 0)* comes one full period after the launch: at least 15 ns at the board's 66.5 MHz
+  maximum (33 ns as timed), when the edge has long passed every tap; the sampler then reads "all reached" whatever
+  the supply did. *Falling-edge capture (DL_FALL = 1)* comes after the clock's high time, which can be set to the
+  6.7-11.2 ns above (frequency or duty cycle, or a single short high pulse per trace). **Recommended: DL_FALL = 1.**
+- *R's switching.* R is clocked by the same rising edge as the launch flop: clock gate 0.1-0.2 ns, `dfrtp_1`
+  clock-to-Q 0.3-0.4 ns, `and2_4` 0.15-0.2 ns into the amplifier wire (liberty): the current pulse comes 0.4-0.8 ns
+  after the edge, and the local supply dip it causes decays over roughly 1-3 ns (rail resistance with the on-chip
+  capacitance). That is entirely inside the window [0, 6.7-11.2 ns] of DL_FALL = 1: full overlap. Clocking R on the
+  falling edge would put its switching just after the capture, when the position is already frozen: no overlap. A
+  chain bit selecting R's edge would therefore only offer the worse choice; not added. R stays on the rising edge as
+  specified.
+- *The input change.* When the host changes `ui_in`, the S-box outputs (R's D inputs) switch at once; that current is
+  key-dependent as well. Changing `ui_in` while the clock is low keeps it outside the window, so that only R's clocked
+  switching (and the amplifier's) is sampled.
+- *Location matters.* The sampler responds to the supply at the cell the edge is passing; during the first 1-3 ns
+  after the launch that is pre-delay cells 0-5. A dip caused by about a milliampere for a fraction of a nanosecond is
+  mostly local (met1 rails 0.48 µm wide, met4 straps every 38.9 µm: a few ohms between a cell and its strap), while the
+  part shared by the whole tile through the strap grid and the package is far smaller. Without steering, the target
+  went to the opposite corner, 142 µm from the start of the delay line (global placement of the first attempt), near
+  its input pins. The delay line starts inside the steered thermometer-pair area. The second attempt steered R and
+  the amplifier drivers right beside it (just outside the ring cells): R ended 2.3 µm from pre-delay cells 0-5, but
+  legalisation pushed ring 0 apart (its cells moved 30 µm on average against 19 µm in attempt 3a, the same steering
+  list without the target; v6 13 µm), the thermometer pair's centroids were 20.1 µm apart (3a 15.7, v6 9.1), and the
+  S-boxes stayed in the far corner with 150-180 µm nets (slew up to 1.4 ns).
+  **The submitted build therefore does not steer the target** (only its amplifier loads, to make the wires long): the
+  thermometer pair has priority, and the self-listening then relies on the part of the dip shared through the strap
+  grid, weaker than the local part by an unknown factor **(DON'T KNOW: silicon, or a power-grid simulation)**. A
+  placement-only change that could give both, untried: move the delay line's first pre-delay cells out of the
+  thermometer area together with the whole target. Distances in the build table.
+- *The read address.* Streaming the taps needs RADDR = `ui_in[4:0]` at 7, 8 or 9, which fixes the target's low input
+  nibble (nothing left to recover there) and leaves 8 values for the high nibble: in the submitted build the chip can
+  listen to itself for the high key nibble only; the low nibble needs the outside probe or the shunt, where `ui_in` is
+  free. DL_HOLD would free `ui_in` while the taps stream, but it did not fit (item 5).
+
+**Layout attempts** (LibreLane 3.0.14 through the Tiny Tapeout tools; utilisation after the post-route repair, which
+detailed routing does not change; `results/layout_v7_attempt1.txt`, `results/layout_v7_attempt2.txt`,
+`results/layout_v7_attempt3a.txt`; the submitted build `results/layout_v7.txt` and `results/layout_v7_fallback.txt`;
+attempt 3b is the run `v7c` in the WSL run folders):
+
+| Attempt | Removed | Also built | Main build | Fallback | Outcome |
+|---|---|---|---|---|---|
+| 1 | rings 14, 15 | DL_HOLD; target not steered | 85.06 % | not built | above 84 %: ageing pair 2/3 removed (owner's rule) |
+| 2 | rings 14, 15, ageing pair 2/3 | DL_HOLD; R and drivers steered beside the delay line | 84.65 % | not built | above 84 %; thermometer pair 20.1 µm apart: DL_HOLD and the target steering dropped |
+| 3a | rings 14, 15, ageing pair 2/3 | amplifier loads steered only; v6 steering list | 84.46 % | not built | clean, but thermometer pair 15.7 µm apart: steering regenerated |
+| 3b | same | steering regenerated from this netlist's global placement, ring-0 spread 1.5 | 84.33 % | not built | clean; thermometer pair 13.3 µm |
+| 3 (submitted) | same | as 3b with ring-0 spread 2.0 | 84.50 % | 79.75 % | clean; thermometer pair 10.8 µm |
+
+**Steered placement regenerated.** Versions 5 and 6 used the steering list made from the global placement of the v5
+run `v5a` (ring 0 kept where global placement put it, rings 2 and 6 interleaved beside it, heater groups near / mid /
+far). With the v7 netlist global placement puts other cells there, and attempt 3a (that list unchanged) gave a
+thermometer pair 15.7 µm apart (attempt 2: 20.1 µm; v6 9.1 µm). The submitted build applies the same method
+(`scripts/manual_place.py`, unchanged apart from the target's loads and a spread option passed through
+`make_config.py`) to the global placement of this netlist (run `v7b` = attempt 3a; global placement runs before the
+steering step, so it is the same in the final run). Ring 0's own cluster is nearly full of steered cells at the v5
+spread of 1.5 (13.3 µm, attempt 3b); a spread of 2.0 gives 10.8 µm (ring 0's cells moved 15.0 µm on average, v6 13.1)
+for 0.17 points more utilisation (more repair buffers), and is the one submitted. The steering coordinates are
+regenerated with `GPL_DEF` = that run's global placement, `TGT_DEF` the same, `SPREAD=2.0`.
+
+**Build (submitted configuration).**
+
+| | Main build | Fallback (no quiet heaters) |
+|---|---|---|
+| Flattened synthesis | 11,569 µm² (v6 11,510) | 10,844 µm² (v6 10,774) |
+| Utilisation | 84.50 % (v6 82.9 %) | 79.75 % (v6 78.8 %) |
+| Routing, Magic DRC, LVS, antenna | 0 | 0 |
+| Setup slack, slow corner | +3.41 ns | +2.46 ns |
+| Hold slack, fast corner | +0.125 ns | +0.135 ns |
+| Max-slew warnings, slow corner | 153 (v6 167) | 227 (v6 77) |
+| Structural check and signature (incl. target) | pass | pass (one antenna diode on an amplifier wire, allowed) |
+| Local precheck | passed | passed |
+| cocotb, RTL / gate level, in the form the platform's CI runs | 29 pass + 2 skipped / 26 pass + 5 skipped | same |
+| Thermometer pair (ring 0 / ring 2 centroids) | 10.8 µm (v6 9.1) | 7.6 µm (v6 5.1) |
+
+- Per block against v6 (hierarchical synthesis, `results/areas_v7.txt`): rings −229, ageing rings −184, oscillator
+  multiplexers −74, glue −11, side-channel target +588 µm²; flattened +59 µm². The layout adds more than that
+  (standard-cell area 13,937 against 13,673 µm²): more repair and clock buffers (repair buffers 149 / 1,100 µm²
+  against 137 / 991 µm², clock buffers 30 against 24; the target's own clock gate makes a second gated clock).
+- NAND4 / NOR4 rings 4.1 µm apart (v6 3.3); quiet heater groups at 22.5, 55.2 and 115.6 µm from the thermometer pair
+  (v6 25.0, 77.6, 135.4: the pair moved, the mid and far groups did not); ring 0's steered cells moved 15.0 µm on
+  average (v6 13.1).
+- Target: R 121 µm from the delay line's first pre-delay cells (not steered, above). Amplifier wires 109-145 µm
+  (driver to load), extracted 20.7-39.4 fF (mean 26.9 fF) against 0.5-2.0 fF (mean 1.4 fF) for R's own output nets,
+  pins not included: with the amplifier on, every R bit that changes switches about 27 fF of wire plus an `inv_2`
+  input (4.5 fF) more, against about 4 fF (its net and the driver's input pin) without **(the switched capacitance is
+  VERIFIED from the extraction and the liberty pin capacitances; the resulting current ratio, roughly 6 to 8 times for
+  the wire part, is ESTIMATED: the flops' internal nodes and the drivers' own capacitance are not included)**. The
+  amplifier loads ended beside the delay line's start, so the amplified wires end near it.
+- Leaky-node driver slews 0.260 ns at most (limit 0.75 ns).
+- **Side effect on the GHz counter-limit probe (section 18), not steered in v6 or v7:** its rings came out less
+  compact (3-stage loop 61 µm cell to cell, v6 27 µm; node capacitance 5.2-8.5 fF, v6 1.9-4.1 fF). With this wiring
+  the 3-stage ring is expected at about 1.95 GHz typical, 0.72 of the simulated flop limit, against 2.75 GHz (1.02) in
+  v6, so at the typical corner no probe is expected beyond the limit any more (5 stages 0.61, v6 0.69) **(ESTIMATED:
+  `scripts/probe_freq.py` with this run's extracted wiring, `results/layout_v7.txt`)**. Steering the four probe rings
+  compact (placement only) would restore it; not done.
+
+**Utilisation against the limit.** The submitted build is 84.50 %, half a point above the 84 % the brief set ("stop
+and report above about 84 %"): every attempt with the specified content landed between 84.3 and 85.1 %. It routes
+without violations (detailed routing converged to 0, as v6), meets timing at every corner with more setup margin
+than v6, and passes every check; whether 84.5 % is acceptable is the lead's call **(the figures VERIFIED by the agent
+in each run's flow metrics)**. The lowest clean figure seen was 84.33 % (attempt 3b, thermometer pair 13.3 µm).
+
+**Tests.** cocotb in the platform's form: RTL 29 pass + 2 skipped (the two gate-level-only tests), gate level on the
+main and the fallback netlist 26 pass + 5 skipped (the five need running rings, charge or real delays, each named in
+the log). New: `test_target_sbox` (all 256 inputs and 200 random, R = S(in ^ K) only at the rising edge; the key in
+`src/sp_secret.vh` checked against the commitment), `test_target_hold`, `test_target_amplifier`,
+`test_target_no_leak`, `test_dl_hold` (checks that bits 61 / 62 have no effect when DL_HOLD is not built), target and
+amplifier entries in the enable map and the three reset tests, the target's cells in `test_structure`. The
+self-checking testbench (`test/tb_selfcheck.v`) has a section 13 for the target. R and the amplifier wires are read
+through `tb.u_peek`, which is not in `tb.fst`; no test prints R or the key. Self-checking testbench: behavioural
+phases 1-4 pass (225, 307, 326, 328 checks), cell models phase 4 and the v7 main netlist pass (263 checks each).
+
+**Fault injection** (`results/mutation_v7.txt`): the 33 v6 faults that still apply and 13 new ones for the target and
+DL_HOLD (plus two controls that must pass and do): 45 of 46 caught by at least one of the RTL test, the cell-model run
+and the structural signature. New and caught (12): an S-box output changed, a key bit flipped in the key file (caught only
+by the key-against-commitment checks: the comparison of R with S(in ^ K) reads the same file), a key bit flipped in
+the wiring, R's parity on a status bit (`test_target_no_leak`, and the signature once `netcheck.py` also looked at
+generic logic in the elaborated source), the target enable on bit 62, R not held while disabled, the amplifier always
+on, R not reset, the S-box nibbles swapped, two amplifier wires swapped, DL_HOLD one byte off and DL_HOLD active while
+shifting. Not caught, and cannot be: the target and amplifier enables not forced off in reset, redundant because chain
+bits 54 and 60 are reset-type flops (as the lead found for the probe enables in v6).
+
+**Side-channel analysis** (`host/cpa_sim.py`, `results/cpa_sim_v7.txt`; simulation with random keys made by the
+script, Hamming-distance model, Gaussian noise; 90 % of 20 trials) **(ESTIMATED: a model, not a measurement)**:
+
+| SNR per trace | 10 | 1 | 0.1 | 0.01 | 0.001 |
+|---|---|---|---|---|---|
+| Whole key, `ui_in` free (probe, shunt) | 23 | 91 | 256 | 2,896 | 32,768 |
+| High nibble, delay-line streaming (RADDR fixed) | 16 | 32 | 256 | 2,048 | 32,768 |
+
+The traces needed scale as about 30 / SNR. What SNR each method reaches on this chip is **(DON'T KNOW: the
+measurement)**; the amplifier raises the switched capacitance per R bit from about 4 fF to about 35 fF.
+
+**CI.** The platform's CI on commit `34a779c` (the RTL, tests and flow configuration of this section; later commits add
+documentation, results and the analysis script only): gds, precheck, gl_test, viewer, test and docs all succeeded
+**(VERIFIED by the agent: GitHub's actions API for the branch `v7`)**.
+
+**Not established.** Whether any of the three methods sees R at all, and at what SNR **(DON'T KNOW until silicon)**;
+how much of the supply dip reaches the delay line from the unsteered target (local versus shared part,
+**DON'T KNOW**); the delay-line timing figures rest on liberty delays and the simulated corner spread **(ESTIMATED)**.

@@ -1,0 +1,48 @@
+M00 netcheck | no fault (baseline: must pass) | MISSED
+M01b netcheck | v5 adaptation of M01: sources 25/26 (chaotic, Galois) swapped | MISSED
+M02 netcheck | SEL_A and SEL_B chain fields swapped | MISSED
+M03 netcheck | quiet-heater field off by one (cfg[42:40]) | MISSED
+M04 netcheck | counter bit 15 never toggles | MISSED
+M05 netcheck | ring enable polarity inverted | MISSED
+M06 netcheck | quiet heater enable polarity inverted | MISSED
+M07 netcheck | quiet heater groups rotated | MISSED
+M08 netcheck | DIV_A top select bit not connected | MISSED
+M09 netcheck | gate synchroniser removed | MISSED
+M10 netcheck | raw-pin bit select reversed | MISSED
+M12 netcheck | beat flop not retimed to the board clock (v6: retiming flops on channel B's source) | MISSED
+M13 netcheck | chain one flop longer (64) | MISSED
+M14 netcheck | noisy heaters not stopped by BYP | MISSED
+M15 netcheck | leaky variants 1 and 2 readers swapped | caught: SIGNATURE leaky variant 1 readers: (['nor4_1'], 16) expected (['nand4_1'], 16)
+M16 netcheck | reset does not open the chain clock gate | MISSED
+M17 netcheck | ring bypass not forced while shifting / in reset | MISSED
+M18 netcheck | Galois ring tap moved (stage 2 -> 3) | caught: SIGNATURE Galois ring stage cells: ['inv_1', 'inv_1', 'inv_1', 'xnor2_1', 'xnor2_1', 'xnor2_1', 'inv_1', 'xnor2_1', 'inv_1', 'inv_1'] expected ['inv_1', 'inv_1', 'xnor2_1', 'inv_1', 'xnor2_1', 'xnor2_1', 'inv_1', 'xnor2_1', 'inv_1', 'inv_1']
+M20 netcheck | glitch flag trip parity wrong | MISSED
+M21 netcheck | latch force value inverted (force inputs swapped) | MISSED
+M22 netcheck | counter A/B bytes visible while GATE = 1 | MISSED
+M23 netcheck | AG_MODE bits swapped | MISSED
+M24 netcheck | delay-line pre-delay select inverted | MISSED
+N01 netcheck | probe tap moved: device-under-test clock from the ring's second-to-last node | caught: SIGNATURE probe 0 device-under-test clock on the ring's last node (tap): False expected True
+N02 netcheck | probe enable on the wrong bit: probe 2 enabled by chain bit 60 (unused) instead of 58 | MISSED
+N03 netcheck | missing divider stage: probe 1 divides by 8 | caught: SIGNATURE probe 1 divider flops: ['dfrtp_2', 'dfrtp_2', 'dfrtp_2', None] expected ['dfrtp_2', 'dfrtp_2', 'dfrtp_2', 'dfrtp_2']
+N04 netcheck | leaky node read bits swapped: nodes 3 and 4 of variant 2 | MISSED
+N05 netcheck | the extra 16 leaky nodes (12-15 of each variant) not written | MISSED
+N06 netcheck | status bit 1 from counter B's synchroniser | MISSED
+N06b netcheck | status bit 1 from the gate pin itself (not synchronised) | MISSED
+N07 netcheck | probe ring not stopped by the bypass (runs while shifting and in bypass) | MISSED
+N08 netcheck | probe outputs 0 and 1 swapped at the oscillator multiplexer | MISSED
+N09 netcheck | probe bypass source not gated by the probe's enable | MISSED
+N10 netcheck | leaky nodes 8-15 of each variant: writer enable wired to the group's data driver (cell wiring only) | MISSED
+T01 netcheck | S-box output changed (behavioural table: entry 5, 0 -> 1; cells: the y2 gate XNOR -> XOR, y2 inverted) | caught: SIGNATURE target S-box 0 cells: ['xor2_1', 'nand2_1', 'xnor2_1', 'xor2_1', 'nand2_1', 'xor2_1', 'xnor2_1', 'nor2_1', 'xnor2_1', 'xnor2_1', 'xor2_1', 'nor2_1', 'xor2_1'] expected ['xor2_1', 'nand2_1', 'xnor2_1', 'xor2_1', 'nand2_1', 'xor2_1', 'xnor2_1', 'nor2_1', 'xnor2_1', 'xnor2_1', 'xor2_1', 'nor2_1', 'xnor2_1']
+T02 netcheck | key bit 0 flipped in src/sp_secret.vh (the tests read the key from the same file) | caught: SIGNATURE target key (from the netlist ties) matches the published commitment (value not shown): False expected True
+T02b netcheck | key bit 4 flipped where the core passes the key to the target (KEY ^ 0x10) | caught: SIGNATURE target key (from the netlist ties) matches the published commitment (value not shown): False expected True
+T03 netcheck | R visible through the read multiplexer: R's parity on status bit 7 (new output port of the target) | caught: SIGNATURE target nets read outside the target's own cells (source): generic $reduce_xor cell reads a target net
+T04 netcheck | target enable on the wrong chain bit (62 instead of 60) | MISSED
+T05 netcheck | R not held while the target is disabled (its clock gate always open) | MISSED
+T06 netcheck | leak amplifier always on | MISSED
+T07 netcheck | R not cleared by the reset | caught: SIGNATURE target R reset by its reset buffer: ["1'h1", "1'h1", "1'h1", "1'h1", "1'h1", "1'h1", "1'h1", "1'h1"] expected ['u_core.g_tgt.u_tgt.pk_rb', 'u_core.g_tgt.u_tgt.pk_rb', 'u_core.g_tgt.u_tgt.pk_rb', 'u_core.g_tgt.u_tgt.pk_rb', 'u_core.g_tgt.u_tgt.pk_rb', 'u_core.g_tgt.u_tgt.pk_rb', 'u_core.g_tgt.u_tgt.pk_rb', 'u_core.g_tgt.u_tgt.pk_rb']
+T08 netcheck | S-box nibbles swapped (R[7:4] from the low input nibble) | caught: SIGNATURE target S-box 0 inputs reach only their S-box pins: [{('u_core.g_tgt.u_tgt.g_s[1].u_sb.pk_g4', 'A'), ('u_core.g_tgt.u_tgt.g_s[1].u_sb.pk_g8', 'A'), ('u_core.g_tgt.u_tgt.g_s[1].u_sb.pk_g10', 'B')}, {('u_core.g_tgt.u_tgt.g_s[1].u_sb.pk_g1', 'A')}, {('u_core.g_tgt.u_tgt.g_s[1].u_sb.pk_g1', 'B'), ('u_core.g_tgt.u_tgt.g_s[1].u_sb.pk_g7', 'B'), ('u_core.g_tgt.u_tgt.g_s[1].u_sb.pk_g2', 'A')}, {('u_core.g_tgt.u_tgt.g_s[1].u_sb.pk_g3', 'A')}] expected [{('u_core.g_tgt.u_tgt.g_s[0].u_sb.pk_g4', 'A'), ('u_core.g_tgt.u_tgt.g_s[0].u_sb.pk_g8', 'A'), ('u_core.g_tgt.u_tgt.g_s[0].u_sb.pk_g10', 'B')}, {('u_core.g_tgt.u_tgt.g_s[0].u_sb.pk_g1', 'A')}, {('u_core.g_tgt.u_tgt.g_s[0].u_sb.pk_g1', 'B'), ('u_core.g_tgt.u_tgt.g_s[0].u_sb.pk_g7', 'B'), ('u_core.g_tgt.u_tgt.g_s[0].u_sb.pk_g2', 'A')}, {('u_core.g_tgt.u_tgt.g_s[0].u_sb.pk_g3', 'A')}]
+T09 netcheck | amplifier wires of R bits 0 and 1 swapped | caught: SIGNATURE target R outputs reach only their amplifier driver: [{('u_core.g_tgt.u_tgt.g_r[1].pk_ad', 'A')}, {('u_core.g_tgt.u_tgt.g_r[0].pk_ad', 'A')}, {('u_core.g_tgt.u_tgt.g_r[2].pk_ad', 'A')}, {('u_core.g_tgt.u_tgt.g_r[3].pk_ad', 'A')}, {('u_core.g_tgt.u_tgt.g_r[4].pk_ad', 'A')}, {('u_core.g_tgt.u_tgt.g_r[5].pk_ad', 'A')}, {('u_core.g_tgt.u_tgt.g_r[6].pk_ad', 'A')}, {('u_core.g_tgt.u_tgt.g_r[7].pk_ad', 'A')}] expected [{('u_core.g_tgt.u_tgt.g_r[0].pk_ad', 'A')}, {('u_core.g_tgt.u_tgt.g_r[1].pk_ad', 'A')}, {('u_core.g_tgt.u_tgt.g_r[2].pk_ad', 'A')}, {('u_core.g_tgt.u_tgt.g_r[3].pk_ad', 'A')}, {('u_core.g_tgt.u_tgt.g_r[4].pk_ad', 'A')}, {('u_core.g_tgt.u_tgt.g_r[5].pk_ad', 'A')}, {('u_core.g_tgt.u_tgt.g_r[6].pk_ad', 'A')}, {('u_core.g_tgt.u_tgt.g_r[7].pk_ad', 'A')}]
+T10 netcheck | target and amplifier enables not forced off in reset (the gating the reset-type chain bits make redundant) | MISSED
+T11 netcheck | DL_HOLD one byte off (holds bytes 8, 9, 10 instead of 7, 8, 9; build with DL_HOLD) | MISSED
+T12 netcheck | DL_HOLD also active while the chain shifts (breaks the chain read-back; build with DL_HOLD) | MISSED
+T13 netcheck | control: DL_HOLD built (SP_HOLD 1) without a fault (must pass) | MISSED
