@@ -6,9 +6,19 @@ PDK cell models (CELLS=yes, which behaves as the gate level).  A fault is caught
 Needs PDK_ROOT (source ~/ttsetup/env.sh).  JOBS (default 3; use 1 for cell-model runs), WALL (s), MEM_KB caps.
 M19 (fighting drivers) does not apply to v5 / v6: the oddities are not built in.  v6: M11 (statistics mode) removed
 with that mode; M12 adapted (the retiming flops clocked by channel B's source instead of the board clock); N01-N10
-are the faults of the v6 parts (counter-limit probe, 64 leaky nodes, status bit 1)."""
+are the faults of the v6 parts (counter-limit probe, 64 leaky nodes, status bit 1).  v7: T01-T12 are the faults of
+the side-channel target and DL_HOLD.  An edit (file, None, function) rewrites the file with that function (T02 flips
+a bit of the key in src/sp_secret.vh without reading the value out; nothing here prints the key)."""
 import os, re, shutil, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
+
+
+def flip_key_bit0(t):
+    """T02: flip bit 0 of the key constant in src/sp_secret.vh (the value is never printed)."""
+    m = re.search(r"SP_TGT_KEY\s*=\s*8'h([0-9a-fA-F]{2})", t)
+    return t[:m.start(1)] + f"{int(m.group(1), 16) ^ 1:02x}" + t[m.end(1):]
+
+
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 OUT = os.path.join(ROOT, "out", "mut")
@@ -75,6 +85,50 @@ M = [
       ("sp_cells.v", "((byp & en) ? ~bsrc : 1'b1);", "(byp ? ~bsrc : 1'b1);")]),
     ("N10", "leaky nodes 8-15 of each variant: writer enable wired to the group's data driver (cell wiring only)",
      [("sp_cells.v", ".TE(pk_we[k / 8]), .Z(pk_nd[k]));", ".TE((k / 8 == 1) ? pk_dn[1] : pk_we[k / 8]), .Z(pk_nd[k]));")]),
+    # ---------------------------------------------------------------- v7 side-channel target and DL_HOLD
+    ("T01", "S-box output changed (behavioural table: entry 5, 0 -> 1; cells: the y2 gate XNOR -> XOR, y2 inverted)",
+     [("sp_cells.v", "4'h5: sbox = 4'h0;", "4'h5: sbox = 4'h1;"),
+      ("sp_cells.v", "sky130_fd_sc_hd__xnor2_1 pk_g13 (.A(pk_t3),  .B(pk_n6),  .Y(y[2]));",
+       "sky130_fd_sc_hd__xor2_1  pk_g13 (.A(pk_t3),  .B(pk_n6),  .X(y[2]));")]),
+    ("T02", "key bit 0 flipped in src/sp_secret.vh (the tests read the key from the same file)",
+     [("sp_secret.vh", None, flip_key_bit0)]),
+    ("T02b", "key bit 4 flipped where the core passes the key to the target (KEY ^ 0x10)",
+     [("sp_core.v", "sp_target #(.KEY(SP_TGT_KEY))", "sp_target #(.KEY(SP_TGT_KEY ^ 8'h10))")]),
+    ("T03", "R visible through the read multiplexer: R's parity on status bit 7 (new output port of the target)",
+     [("sp_cells.v", "    input  wire [7:0] din      // = ui_in\n);", "    input  wire [7:0] din,     // = ui_in\n    output wire       rpar\n);"),
+      ("sp_cells.v", "  wire [7:0] aw = r & {8{amp}};   // the amplifier wires\n",
+       "  wire [7:0] aw = r & {8{amp}};   // the amplifier wires\n  assign rpar = ^r;\n"),
+      ("sp_cells.v", "      (* keep *) sky130_fd_sc_hd__inv_1   pk_al (.A(pk_aw[i]), .Y());\n    end\n  endgenerate\n",
+       "      (* keep *) sky130_fd_sc_hd__inv_1   pk_al (.A(pk_aw[i]), .Y());\n    end\n  endgenerate\n  assign rpar = ^pk_q;\n"),
+      ("sp_core.v", "  // v7 side-channel target: no output port; ui_in is its input (the host's plaintext)\n",
+       "  wire tgt_rpar;\n  // v7 side-channel target: no output port; ui_in is its input (the host's plaintext)\n"),
+      ("sp_core.v", ".din(ui_in));", ".din(ui_in), .rpar(tgt_rpar));"),
+      ("sp_core.v", "wire [7:0]  status = {3'd0, dl_cq,", "wire [7:0]  status = {tgt_rpar, 2'd0, dl_cq,"),
+      ("sp_core.v", "32'hFFFF_FFFF, 8'h1F, 8'hFF, 8'hFF}", "32'hFFFF_FFFF, 8'h9F, 8'hFF, 8'hFF}")]),
+    ("T04", "target enable on the wrong chain bit (62 instead of 60)",
+     [("sp_core.v", "tgt_en   = cfg[60] & ~rst & ~cfg_sh;", "tgt_en   = cfg[62] & ~rst & ~cfg_sh;")]),
+    ("T05", "R not held while the target is disabled (its clock gate always open)",
+     [("sp_cells.v", "sp_icg u_icg (.clk(clk), .gate(en), .gclk(gclk));", "sp_icg u_icg (.clk(clk), .gate(1'b1), .gclk(gclk));")]),
+    ("T06", "leak amplifier always on",
+     [("sp_cells.v", "sky130_fd_sc_hd__buf_2  u_ae   (.A(amp), .X(pk_ae));", "sky130_fd_sc_hd__buf_2  u_ae   (.A(1'b1), .X(pk_ae));"),
+      ("sp_cells.v", "wire [7:0] aw = r & {8{amp}};", "wire [7:0] aw = r;")]),
+    ("T07", "R not cleared by the reset",
+     [("sp_cells.v", "    if (!rstn) r <= 8'd0;\n    else r <= {sbox", "    if (1'b0) r <= 8'd0;\n    else r <= {sbox"),
+      ("sp_cells.v", "(.CLK(gclk), .D(pk_d[i]), .RESET_B(pk_rb)", "(.CLK(gclk), .D(pk_d[i]), .RESET_B(1'b1)")]),
+    ("T08", "S-box nibbles swapped (R[7:4] from the low input nibble)",
+     [("sp_cells.v", "sp_sbox u_sb (.x(pk_x[4*i+:4]), .y(pk_d[4*i+:4]));", "sp_sbox u_sb (.x(pk_x[4*(1-i)+:4]), .y(pk_d[4*i+:4]));"),
+      ("sp_cells.v", "else r <= {sbox(din[7:4] ^ KEY[7:4]), sbox(din[3:0] ^ KEY[3:0])};",
+       "else r <= {sbox(din[3:0] ^ KEY[3:0]), sbox(din[7:4] ^ KEY[7:4])};")]),
+    ("T09", "amplifier wires of R bits 0 and 1 swapped",
+     [("sp_cells.v", "pk_ad (.A(pk_q[i]), .B(pk_ae)", "pk_ad (.A(pk_q[(i < 2) ? 1 - i : i]), .B(pk_ae)"),
+      ("sp_cells.v", "wire [7:0] aw = r & {8{amp}};", "wire [7:0] aw = {r[7:2], r[0], r[1]} & {8{amp}};")]),
+    ("T10", "target and amplifier enables not forced off in reset (the gating the reset-type chain bits make redundant)",
+     [("sp_core.v", "tgt_en   = cfg[60] & ~rst & ~cfg_sh;", "tgt_en   = cfg[60] & ~cfg_sh;"),
+      ("sp_core.v", "amp_en   = cfg[54] & ~rst;", "amp_en   = cfg[54];")]),
+    ("T11", "DL_HOLD one byte off (holds bytes 8, 9, 10 instead of 7, 8, 9)",
+     [("sp_core.v", "(5'd6 + {3'd0, dl_hold})", "(5'd7 + {3'd0, dl_hold})")]),
+    ("T12", "DL_HOLD also active while the chain shifts (breaks the chain read-back)",
+     [("sp_core.v", "((dl_hold != 2'd0) && !cfg_sh)", "(dl_hold != 2'd0)")]),
 ]
 
 
@@ -86,6 +140,9 @@ def prep(mid, edits):
     for f, old, new in edits:
         p = os.path.join(d, "src", f)
         t = open(p).read()
+        if old is None:                     # a function edit (T02): the result is written, never printed
+            open(p, "w").write(new(t))
+            continue
         if old not in t:
             raise SystemExit(f"{mid}: pattern not found in {f}: {old}")
         open(p, "w").write(t.replace(old, new))

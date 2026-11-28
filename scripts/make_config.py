@@ -10,7 +10,9 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 
 def placements(noqh):
     gpl = os.environ.get("GPL_DEF")   # global-placement DEF of a run of the same netlist (scripts/manual_place.py)
-    args = [sys.executable, os.path.join(ROOT, "scripts", "manual_place.py"), "4"] + (["noqh"] if noqh else []) +         ([f"gpl={gpl}"] if gpl else [])
+    tgt = os.environ.get("TGT_DEF")   # v7: global-placement DEF of a v7 run, for the side-channel target's steering
+    args = [sys.executable, os.path.join(ROOT, "scripts", "manual_place.py"), "4"] + (["noqh"] if noqh else []) + \
+        ([f"gpl={gpl}"] if gpl else []) + ([f"tgt={tgt}"] if tgt else [])
     return json.loads(subprocess.run(args, capture_output=True, text=True, check=True).stdout)["MANUAL_GLOBAL_PLACEMENTS"]
 
 
@@ -22,13 +24,13 @@ def write(path, fallback):
       " Differences from the Tiny Tapeout template are explained here.")
     if fallback:
         c("FALLBACK BUILD (not enabled; to switch, copy this file over src/config.json): SP_NO_MULTIDRIVE removes the"
-          " nets with two enabled drivers (in v5 and v6 only the 12 quiet heaters), so the synthesis"
+          " nets with two enabled drivers (in v5 to v7 only the 12 quiet heaters), so the synthesis"
           " checks pass and ERROR_ON_SYNTH_CHECKS is back at its default (true).")
         k("VERILOG_DEFINES", ["SP_PHASE=4", "SP_NO_MULTIDRIVE"])
     else:
-        c("v6 design (ARCHITECTURE.md section 18): build phase 4 of section 15 without the chaotic network and the oddities"
-          " (they come back with the define SP_CHAOS_ODD, then without the counter-limit probe); the default of the top"
-          " module.")
+        c("v7 design (ARCHITECTURE.md section 19): build phase 4 of section 15 without the chaotic network and the oddities"
+          " (they come back with the define SP_CHAOS_ODD, then without the counter-limit probe and the side-channel"
+          " target); the default of the top module.")
         k("VERILOG_DEFINES", ["SP_PHASE=4"])
     k("PL_TARGET_DENSITY_PCT", 72)
     k("CLOCK_PERIOD", 33)
@@ -39,7 +41,10 @@ def write(path, fallback):
     k("MAX_FANOUT_CONSTRAINT", 16)
     c("Hold margins: the flow's defaults (v5, lead's decision: the reported slack is already after the 0.25 ns clock"
       " uncertainty the flow subtracts).")
-    pkg = os.environ.get("SLEWPKG", "1")    # which repair options (each measured in the v5 round; see the report)
+    # which repair options (each measured in the v5 round; see the report).  v7: the default is "g", the setting the
+    # submitted v5 / v6 configurations were generated with (only the repair after global routing); "1" (all three)
+    # made the post-placement repair of v7 run away (8 GB, no progress after 200 s; v6 with "g": 6 s)
+    pkg = os.environ.get("SLEWPKG", "g")
     if "g" in pkg or pkg == "1":
         c("Repair after global routing (submission fix): v3 left 350 max-slew warnings, most on fan-out buffers that"
           " the post-placement repair sized on estimated wires; the post-route repair sees the routed lengths.")
@@ -57,12 +62,12 @@ def write(path, fallback):
     c("Every hand-placed structure cell and net is named pk_* (src/sp_cells.v): the resizer may not resize, remove or buffer them.")
     k("RSZ_DONT_TOUCH_RX", "pk_")
     if not fallback:
-        c("The quiet heaters (einvp_8 + einvn_8 on one node, both enabled; in v5 and v6 the only two-driver nets)"
+        c("The quiet heaters (einvp_8 + einvn_8 on one node, both enabled; in v5 to v7 the only two-driver nets)"
           " are nets with two drivers: the Yosys check reports 'multiple conflicting drivers' and the checker stops the"
           " flow by default. Allowed here. Whether the platform's CI accepts this has not been shown yet; the fallback is"
           " src/config_fallback.json.")
         k("ERROR_ON_SYNTH_CHECKS", False)
-    c("Dummy loads (latch Qb side, aggressor ends, ring-11 stage loads) are inv_1 / inv_8 cells with no output"
+    c("Dummy loads (latch Qb side, aggressor ends, ring-11 stage loads, v7 leak-amplifier wire ends) are inv_1 / inv_8 cells with no output"
       " connection: the disconnected-pin checker would stop on them. Ignored for these two cells (synthesis never"
       " leaves their outputs dangling); scripts/netcheck.py checks the structures instead.")
     k("IGNORE_DISCONNECTED_MODULES", ["sky130_fd_sc_hd__inv_1", "sky130_fd_sc_hd__inv_8"])
@@ -72,7 +77,10 @@ def write(path, fallback):
     k("ERROR_ON_LINTER_ERRORS", False)
     c("Steered placement (scripts/manual_place.py, v5 method): ring 0 (inverter) kept where global placement puts it,"
       " the NAND4 ring 2 and NOR4 ring 6 cells interleaved beside its cells; heater groups near / mid / far. Coordinates"
-      " from the global placement (step 24) of run " + os.environ.get("GPL_RUN", "(fixed block)") + ".")
+      " from the global placement (step 24) of run " + os.environ.get("GPL_RUN", "(fixed block)") + "." +
+      ((" v7: the side-channel target's R flops and amplifier drivers beside the delay line's first pre-delay cells,"
+        " its eight amplifier dummy loads on the far side of the core (long amplifier wires); positions from the global"
+        " placement of run " + os.environ.get("TGT_RUN", "?") + ".") if os.environ.get("TGT_DEF") else ""))
     k("MANUAL_GLOBAL_PLACEMENTS", placements(fallback))
     c("Below: the Tiny Tapeout template's fixed settings, unchanged.")
     for key, val in [("RUN_KLAYOUT_XOR", 0), ("RUN_KLAYOUT_DRC", 0), ("DESIGN_REPAIR_BUFFER_OUTPUT_PORTS", 0),

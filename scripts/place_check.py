@@ -24,6 +24,7 @@ grp = defaultdict(list)
 missing = []
 for name, p in mp.items():
     key = re.sub(r"\.g_st\[\d+\].*|\.g_u\[(\d+)\].*", lambda m: f".unit{int(m.group(1)) // 4}" if m.group(1) else "", name)
+    key = re.sub(r"\.g_r\[\d\]\.(pk_\w+)$", r".g_r[0-7].\1", key)    # v7 target: R flops, drivers, loads
     if name not in pos:
         missing.append(name)
         continue

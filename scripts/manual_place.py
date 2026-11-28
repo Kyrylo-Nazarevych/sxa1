@@ -13,10 +13,15 @@ their global-placement positions, and the NAND4 (ring 2) and NOR4 (ring 6) cells
 spread evenly along ring 0 (interleaved, same centroid).  The heater groups are placed near (beside the cluster),
 mid and far from it; noisy group 0 near, group 1 far.
    python3 manual_place.py <phase> [noqh] [gpl=<DEF>] [spread=<factor, default 1.5>] [orient=keep] [rows=adjacent]
+                          [tgt=<DEF>]
    Submitted v5: gpl = global placement (step 24) of run v5a, spread 1.5, NAND4 / NOR4 beside ring 0 in the same
    row, orientation N.  Measured alternatives (orientation kept, adjacent rows, legal positions of step 28 or 30)
    did not bring ring 0 and ring 2 closer than 8.5 um: see the report of the v5 round.
-     without gpl=: the v3/v4 fixed block at (14, 8)."""
+     without gpl=: the v3/v4 fixed block at (14, 8).
+   v7, tgt=<DEF> (global placement of a v7 run without target steering): the side-channel target's R flops and leak
+   amplifier drivers go beside the delay line's first pre-delay cells (where the launched edge is during the first
+   nanoseconds after the rising edge, when R switches: ARCHITECTURE.md section 19), and the amplifier's eight dummy
+   loads to the far side of the core, so that each amplifier wire is long (the leak amplifier's load)."""
 import json, re, sys
 
 phase = int(sys.argv[1]) if len(sys.argv) > 1 else 4
@@ -103,4 +108,36 @@ for g in range(2):
         cells += [f"u_core.g_nh.u_nheat.g_u[{un}].u_nh.pk_{c}" for c in ("ne", "n1", "n2")]
     if cells:
         group(cells, *nsite[g], per_row=3, px=6.0)
+
+TGT = next((a[4:] for a in sys.argv[2:] if a.startswith("tgt=")), None)
+if TGT:
+    # v7 side-channel target beside the delay line's start (self-listening), its dummy loads far away
+    dt = open(TGT).read()
+    u = int(re.search(r"UNITS DISTANCE MICRONS (\d+)", dt).group(1))
+    comp = re.search(r"COMPONENTS \d+ ;(.*?)END COMPONENTS", dt, re.S).group(1)
+    tpos = {m.group(1).replace("\\", ""): (int(m.group(3)) / u, int(m.group(4)) / u) for m in re.finditer(
+        r"-\s+(\S+)\s+(\S+)\s+\+\s+(?:PLACED|FIXED)\s+\(\s*(-?\d+)\s+(-?\d+)\s*\)", comp)}
+    d0 = [tpos[f"u_core.g_dl.u_dl.g_p[{i}].pk_d"] for i in range(6)]     # first six pre-delay cells
+    d1 = [tpos[f"u_core.g_dl.u_dl.g_p[{i}].pk_d"] for i in range(6, 12)]  # the next six
+    dx = sum(p[0] for p in d0) / len(d0)
+    dy = sum(p[1] for p in d0) / len(d0)
+    XMIN, XMAX, YMIN, YMAX = 3.0, 150.0, 2.72, 103.0                    # inside the core (1x1 tile)
+    clamp = lambda x, y: (min(XMAX, max(XMIN, x)), min(YMAX, max(YMIN, y)))
+    T = "u_core.g_tgt.u_tgt."
+    # The delay line starts inside the steered thermometer-pair area (rings 0, 2, 6) in this floorplan; the target
+    # goes as close as it can without entering it: from 2 um right of the steered ring cells, in the two rows above
+    # and the two below the row of pre-delay cells 6-11 (so two of its rows share that row's supply rails), 2 bits
+    # per row (bit i in row i // 2), each R flop (about 9 um wide) with its amplifier driver beside it
+    ring_x = [p["location"][0] for n, p in pl.items() if ".u_rings.g_r[" in n]
+    xs = max([dx] + [x + 2.0 for x in ring_x])
+    ry0 = round((sum(p[1] for p in d1) / len(d1)) / 2.72) * 2.72        # row of pre-delay cells 6-11
+    rows = [-2 * 2.72, -2.72, 2.72, 2 * 2.72]
+    for i in range(8):
+        x0 = xs + 13.0 * (i % 2)
+        pl[T + f"g_r[{i}].pk_r"] = loc(*clamp(x0, ry0 + rows[i // 2]))
+        pl[T + f"g_r[{i}].pk_ad"] = loc(*clamp(x0 + 9.5, ry0 + rows[i // 2]))
+    # dummy loads: on the far side of the core in x (mirror of the target about the core's middle), spread in y
+    fx = XMAX - 6.0 if dx < (XMIN + XMAX) / 2 else XMIN + 6.0
+    for i in range(8):
+        pl[T + f"g_r[{i}].pk_al"] = loc(*clamp(fx, dy - 4 * 2.72 + i * 2.72))
 json.dump({"MANUAL_GLOBAL_PLACEMENTS": pl}, sys.stdout, indent=1)

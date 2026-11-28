@@ -14,8 +14,32 @@
      diodes, tie cells, resizer cells); extra pins are listed;
    - protected nets with several drivers (fighting drivers, comparator) keep all of them.
 """
-import os, re, subprocess, sys, tempfile
+import hashlib, os, re, subprocess, sys, tempfile
 from collections import defaultdict
+
+# v7: published commitment of the side-channel target's key: SHA-256 of "sxa1-key:" + the key as two lowercase hex
+# digits (docs/REGISTERS.md section 8).  The signature derives the key from the key stage's tie connections in the
+# netlist, compares its hash with this, and prints only whether they match (never the key).
+KEY_COMMIT = "eb8805df4707798d214571102c3410598a47f1a1c0e488f8c8cb050f04c52145"
+PRESENT = [0xC, 0x5, 0x6, 0xB, 0x9, 0x0, 0xA, 0xD, 0x3, 0xE, 0xF, 0x8, 0x4, 0x7, 0x1, 0x2]
+# sp_sbox: cell -> (type, output pin, input pins), and which S-box cell pins each input bit x[k] reaches
+SBOX = {"pk_g1": ("xor2_1", "X", "AB"), "pk_g2": ("nand2_1", "Y", "AB"), "pk_g3": ("xnor2_1", "Y", "AB"),
+        "pk_g4": ("xor2_1", "X", "AB"), "pk_g5": ("nand2_1", "Y", "AB"), "pk_g6": ("xor2_1", "X", "AB"),
+        "pk_g7": ("xnor2_1", "Y", "AB"), "pk_g8": ("nor2_1", "Y", "AB"), "pk_g9": ("xnor2_1", "Y", "AB"),
+        "pk_g10": ("xnor2_1", "Y", "AB"), "pk_g11": ("xor2_1", "X", "AB"), "pk_g12": ("nor2_1", "Y", "AB"),
+        "pk_g13": ("xnor2_1", "Y", "AB")}
+SBOX_IN = {0: {("pk_g4", "A"), ("pk_g8", "A"), ("pk_g10", "B")}, 1: {("pk_g1", "A")},
+           2: {("pk_g1", "B"), ("pk_g2", "A"), ("pk_g7", "B")}, 3: {("pk_g3", "A")}}
+FUNC = {"xor2": lambda a, b: a ^ b, "xnor2": lambda a, b: 1 - (a ^ b), "nand2": lambda a, b: 1 - (a & b),
+        "nor2": lambda a, b: 1 - (a | b), "and2": lambda a, b: a & b, "or2": lambda a, b: a | b}
+ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def top_default(name, dflt):
+    """A default define of the top module (src/tt_um_kyrylo_nazarevych_sense.v), e.g. SP_NAGE."""
+    p = os.path.join(sys.argv[1], "tt_um_kyrylo_nazarevych_sense.v")
+    m = re.search(r"`define\s+%s\s+(\d+)" % name, open(p).read()) if os.path.exists(p) else None
+    return int(m.group(1)) if m else dflt
 
 src, net = sys.argv[1], sys.argv[2]
 # with --signature the further arguments are defines, not a run directory (v6 fix)
@@ -53,9 +77,11 @@ def norm(n):
 def signature(cells, md=True, pins=None):
     """Fixed expectations (not taken from the source) for structures that logic simulation cannot tell apart:
     leaky-node reader per variant (v6: 16 nodes per variant), Galois-ring taps, the stage cells and counts of every
-    ring, ring 11's loads, long-wire and coupled-ring lengths, latch cells, heater cells, and (v6) the counter-limit
-    probe: cells of each probe ring and divider and, with pins, its connectivity (the loop of N stages, the device
-    under test clocked by the loop's feedback node, the divider chain to the output buffer).  Returns findings."""
+    ring (v7: rings 14 and 15 absent), ring 11's loads, long-wire and coupled-ring lengths, the ageing rings (v7: the
+    number built is the top's SP_NAGE default), latch cells, heater cells, (v6) the counter-limit probe: cells of
+    each probe ring and divider and, with pins, its connectivity (the loop of N stages, the device under test clocked
+    by the loop's feedback node, the divider chain to the output buffer), and (v7) the side-channel target
+    (target_signature).  Returns findings."""
     c = {n: t.replace("sky130_fd_sc_hd__", "") for n, t in cells.items()}
     bad = []
     co = any(".u_odd." in n for n in c)     # oddities built in (SP_CHAOS_ODD; off in v5, v6)
@@ -106,14 +132,19 @@ def signature(cells, md=True, pins=None):
     rl = [28, 28, 10, 8, 20, 14, 4, 3, 3, 16, 8, 10, 10, 4, 28, 20]
     for r in range(16):
         st = [t for n, t in c.items() if re.search(rf"u_rings\.g_r\[{r}\]\.g_on\.u_ring\.g_\w+\.g_st\[\d+\]\.(.*\.)?pk_c$", n)]
-        chk(f"ring {r} stage cells", (sorted(set(st)), len(st)), ([types[rt[r]]], rl[r]))
+        # v7: rings 14 and 15 are not built
+        chk(f"ring {r} stage cells", (sorted(set(st)), len(st)), ([types[rt[r]]], rl[r]) if r < 14 else ([], 0))
     ld = [t for n, t in c.items() if re.search(r"u_rings\.g_r\[11\]\..*pk_ld$", n)]
     chk("ring 11 stage loads", (sorted(set(ld)), len(ld)), (["inv_8"], 10))
+    nage = top_default("SP_NAGE", 4)    # v7: ageing rings built (4: both pairs; 2: pair 0/1 only)
+    for r in range(4):
+        st = [t for n, t in c.items() if re.search(rf"u_age\.g_r\[{r}\]\.u_ring\.g_conv\.g_st\[\d+\]\..*pk_c$", n)]
+        chk(f"ageing ring {r} stage cells", (sorted(set(st)), len(st)), (["inv_1"], 18) if r < nage else ([], 0))
     for name, pat, n in (("long-wire victim stages", r"u_lwire\.u_v\.g_conv\.g_st\[\d+\]\..*pk_c$", 24),
                          ("coupled ring X stages", r"u_odd\.g_st\[\d+\]\.pk_cx$", 24 if co else 0),
-                         ("coupled ring Y stages", r"u_odd\.g_st\[\d+\]\.pk_cy$", 24 if co else 0),
-                         ("ageing ring stages", r"u_age\.g_r\[\d+\]\.u_ring\.g_conv\.g_st\[\d+\]\..*pk_c$", 72)):
+                         ("coupled ring Y stages", r"u_odd\.g_st\[\d+\]\.pk_cy$", 24 if co else 0)):
         chk(name, len([1 for k in c if re.search(pat, k)]), n)
+    target_signature(c, pins, chk, co)
     nl = [t for n, t in c.items() if re.search(r"u_lat\.u_(st|os)\.g_c\[\d+\]\..*pk_[ab]$", n)]
     chk("latch cells", (sorted(set(nl)), len(nl)), (["nand3_1"], 80))
     hp = sorted(t for n, t in c.items() if re.search(r"u_qh\.pk_h[pn]$", n))
@@ -121,6 +152,95 @@ def signature(cells, md=True, pins=None):
     nh = sorted(t for n, t in c.items() if re.search(r"u_nh\.pk_n[e12]$", n))
     chk("noisy heater cells", nh, ["inv_4"] * 16 + ["nand2_4"] * 8)
     return bad
+
+
+def target_signature(c, pins, chk, co):
+    """v7 side-channel target (sp_target): cells of R, the key stage, the two S-boxes, the clock gate and the leak
+    amplifier; with pins: the S-box cell networks evaluated for all 16 inputs (each must be the PRESENT S-box), the
+    key read from the key stage's tie connections and compared with the published commitment (only match / mismatch
+    is printed), and the loads of every target net: R, the S-box nets and the amplifier wires may reach nothing but
+    the target's own cells and the dummy loads (no function of R can reach a pin or the read multiplexer)."""
+    p = "u_core.g_tgt.u_tgt."
+    mine = [n for n in c if n.startswith(p)]
+    if co:
+        chk("target cells (absent with SP_CHAOS_ODD)", len(mine), 0)
+        return
+    base = lambda t: re.sub(r"_\d+$", "", t or "")
+    R = [p + f"g_r[{i}].pk_r" for i in range(8)]
+    AD = [p + f"g_r[{i}].pk_ad" for i in range(8)]
+    AL = [p + f"g_r[{i}].pk_al" for i in range(8)]
+    KX = [p + f"g_k[{i}].g_t.u_kx" for i in range(8)]
+    SB = [{g: p + f"g_s[{s}].u_sb.{g}" for g in SBOX} for s in range(2)]
+    chk("target hand cells (8 key, 26 S-box, 8 R, 8 amplifier, 8 loads, clock gate, 2 buffers, tie)", len(mine), 62)
+    chk("target R flops", [c.get(n) for n in R], ["dfrtp_1"] * 8)
+    chk("target amplifier drivers", [c.get(n) for n in AD], ["and2_4"] * 8)
+    chk("target amplifier dummy loads", [c.get(n) for n in AL], ["inv_1"] * 8)
+    chk("target key stage (xor2, may be resized)", [base(c.get(n)) for n in KX], ["xor2"] * 8)
+    chk("target clock gate, tie", (c.get(p + "u_icg.u_icg"), c.get(p + "pk_tie")), ("dlclkp_1", "conb_1"))
+    for s in range(2):
+        chk(f"target S-box {s} cells", [c.get(SB[s][g]) for g in SBOX], [SBOX[g][0] for g in SBOX])
+    if pins is None:
+        return
+    net = lambda cell, pin: pins.get((cell, pin))
+    loads = defaultdict(set)
+    for (cell, pin), nn in pins.items():
+        if nn is not None and pin not in OUTPUTS:
+            loads[nn].add((cell, pin))
+    drv = {}
+    for (cell, pin), nn in pins.items():
+        if nn is not None and pin in OUTPUTS:
+            drv[nn] = (cell, pin)
+
+    def trace(nn, n=6):
+        """follow a net back through buffers / clock buffers / inverter pairs inserted by the flow"""
+        for _ in range(n):
+            d = drv.get(nn)
+            if d is None or not re.match(r"(buf|clkbuf|dlygate)", base(c.get(d[0]))):
+                return nn
+            nn = net(d[0], "A")
+        return nn
+    # key: the B pin of each key-stage xor2 on the tie's HI (1) or LO (0) net
+    hi, lo = net(p + "pk_tie", "HI"), net(p + "pk_tie", "LO")
+    kb = [1 if net(n, "B") == hi and hi else 0 if net(n, "B") == lo and lo else None for n in KX]
+    if None in kb:
+        chk("target key stage: every xor2 B pin on the target tie", False, True)
+    else:
+        k = sum(b << i for i, b in enumerate(kb))
+        chk("target key (from the netlist ties) matches the published commitment (value not shown)",
+            hashlib.sha256(f"sxa1-key:{k:02x}".encode()).hexdigest() == KEY_COMMIT, True)
+    chk("target key stage inputs are ui_in[0..7]", [trace(net(n, "A")) for n in KX], [f"ui_in[{i}]" for i in range(8)])
+    # S-boxes: x nets (key-stage outputs) reach exactly the expected S-box pins; y nets are R's D inputs
+    for s in range(2):
+        xs = [net(KX[4 * s + k], "X") for k in range(4)]
+        ys = [net(R[4 * s + k], "D") for k in range(4)]
+        chk(f"target S-box {s} inputs reach only their S-box pins", [loads.get(xs[k], set()) for k in range(4)],
+            [{(SB[s][g], pp) for g, pp in SBOX_IN[k]} for k in range(4)])
+        bad = 0
+        for xv in range(16):
+            val = {xs[k]: (xv >> k) & 1 for k in range(4)}
+            for _ in range(len(SBOX)):
+                for g, (t, op, ins) in SBOX.items():
+                    a, b = net(SB[s][g], ins[0]), net(SB[s][g], ins[1])
+                    o = net(SB[s][g], op)
+                    f = FUNC.get(base(c.get(SB[s][g])))
+                    if f and a in val and b in val and o is not None:
+                        val[o] = f(val[a], val[b])
+            got = sum(val.get(ys[k], 2) << k for k in range(4))
+            bad += got != PRESENT[xv]
+        chk(f"target S-box {s} cell network = the PRESENT S-box at R's D inputs (wrong entries)", bad, 0)
+        own = {SB[s][g] for g in SBOX} | set(R)
+        leak = [ln for g in SBOX for ln in loads.get(net(SB[s][g], SBOX[g][1]), set()) if ln[0] not in own]
+        chk(f"target S-box {s} nets reach only the S-box and R (extra loads)", sorted(leak), [])
+    rb, ae, gck = net(p + "u_rb", "X"), net(p + "u_ae", "X"), net(p + "u_icg.u_icg", "GCLK")
+    chk("target R clocked by its clock gate", [trace(net(n, "CLK")) for n in R], [gck] * 8)
+    chk("target R reset by its reset buffer", [net(n, "RESET_B") for n in R], [rb] * 8)
+    chk("target R outputs reach only their amplifier driver", [loads.get(net(R[i], "Q"), set()) for i in range(8)],
+        [{(AD[i], "A")} for i in range(8)])
+    chk("target amplifier drivers enabled by the amplifier buffer", [net(n, "B") for n in AD], [ae] * 8)
+    chk("target amplifier wires reach only their dummy load", [loads.get(net(AD[i], "X"), set()) for i in range(8)],
+        [{(AL[i], "A")} for i in range(8)])
+    chk("target dummy loads drive nothing", [loads.get(net(n, "Y"), set()) if net(n, "Y") else set() for n in AL],
+        [set()] * 8)
 
 
 def parse(path):
@@ -143,7 +263,7 @@ lib = subprocess.run("ls ~/ttsetup/pdk/ciel/sky130/versions/*/sky130A/libs.ref/s
                      "sky130_fd_sc_hd__tt_025C_1v80.lib | head -1", shell=True, capture_output=True,
                      text=True).stdout.strip()
 ys = f"""read_liberty -lib {lib}
-read_verilog -DSP_PHASE={phase} {'-DSP_PROBE' if probe else ''} {'-DSP_NO_MULTIDRIVE' if nomd else ''} {'-DSP_CHAOS_ODD' if chod else ''} {src}/sp_cells.v {src}/sp_core.v {src}/tt_um_kyrylo_nazarevych_sense.v
+read_verilog -I{src} -DSP_PHASE={phase} {'-DSP_PROBE' if probe else ''} {'-DSP_NO_MULTIDRIVE' if nomd else ''} {'-DSP_CHAOS_ODD' if chod else ''} {src}/sp_cells.v {src}/sp_core.v {src}/tt_um_kyrylo_nazarevych_sense.v
 hierarchy -check -top tt_um_kyrylo_nazarevych_sense
 proc
 flatten
