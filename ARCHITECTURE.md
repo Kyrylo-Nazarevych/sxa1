@@ -595,7 +595,9 @@ regenerated with `GPL_DEF` = that run's global placement, `TGT_DEF` the same, `S
   VERIFIED from the extraction and the liberty pin capacitances; the resulting current ratio, roughly 6 to 8 times for
   the wire part, is ESTIMATED: the flops' internal nodes and the drivers' own capacitance are not included)**. The
   amplifier loads ended beside the delay line's start, so the amplified wires end near it.
-- Leaky-node driver slews 0.260 ns at most (limit 0.75 ns).
+- Leaky-node driver slews 0.260 ns at most (limit 0.75 ns; fallback 0.279 ns).
+- The fallback uses the main build's steering coordinates, as in v6. Its 227 slew warnings (v6 fallback 77) are on
+  flow-inserted fan-out buffers and one input buffer, the kind v6 also left; not repaired.
 - **Side effect on the GHz counter-limit probe (section 18), not steered in v6 or v7:** its rings came out less
   compact (3-stage loop 61 µm cell to cell, v6 27 µm; node capacitance 5.2-8.5 fF, v6 1.9-4.1 fF). With this wiring
   the 3-stage ring is expected at about 1.95 GHz typical, 0.72 of the simulated flop limit, against 2.75 GHz (1.02) in
