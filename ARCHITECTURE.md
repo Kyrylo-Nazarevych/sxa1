@@ -460,3 +460,5 @@ simulated `dfxtp_1` + `inv_1` toggle stage without wiring)**:
 **Not established.** Whether the probe's first flop fails where expected, and how it fails, is the experiment
 **(DON'T KNOW until silicon)**. The probe frequencies rest on simulated stage delays and a liberty-table wiring
 estimate **(ESTIMATED)**.
+
+**Lead's own check of version 6 (28 Nov 2026, fresh export of commit `8c470ec`).** The platform's cocotb test at RTL: 24 pass, 2 skipped, 0 fail; at gate level on the v6 main netlist: 21 pass, 5 skipped, 0 fail. Own faults: probes 2 and 3 swapped at the counter multiplexer, caught; version byte left at the v5 value, caught; leaky-node bytes shifted by one bit, caught; probe enables not forced off in reset, not caught, and cannot be: chain bits 56 to 62 are reset-type flops, so that gating is redundant. GitHub on `8c470ec`: gds, precheck, gl_test, viewer, test and docs all green. Not re-run by the lead: the layout builds and the fault-injection table. Note on area: the GHz probe synthesised to 671 µm², not the lead's earlier estimate of about 250 µm² (its 16 divider flops are reset-type flops for the gate-level test); utilisation is 82.9 %.
