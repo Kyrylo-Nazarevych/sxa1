@@ -1,0 +1,26 @@
+Block (um2, cell area, hierarchical synthesis)                                        v5        v6      v6fb   v6noprb   v6 - v5
+Counter A (16-bit ripple + gate sync)                                              609.3     609.3     609.3     609.3      +0.0
+Counter B (16-bit ripple + gate sync)                                              609.3     609.3     609.3     609.3      +0.0
+Counter C (16-bit ripple + gate sync; removed in v6)                               609.3       0.0       0.0       0.0    -609.3
+Configuration chain (63 flops + clock gate)                                       1431.4    1431.4    1431.4    1431.4      +0.0
+Oscillator multiplexers (2 x 32:1)                                                 416.6     489.2     489.2     399.1     +72.6
+Read multiplexer (32 bytes, + raw bit)                                            1512.7    1512.7    1512.7    1512.7      +0.0
+Beat flop (v5: + previous-sample flop of the statistics mode)                      120.1      90.1      90.1      90.1     -30.0
+Glue (toggles, gate / latch logic, divided outputs, raw pin; v5: statistics)       708.2     639.4     621.8     615.6     -68.8
+  READ-OUT TOTAL                                                                  6017.0    5381.4    5363.9    5267.6    -635.6
+Rings (oscillator set)                                                            1719.1    1719.1    1719.1    1719.1      +0.0
+Ageing pairs (4 rings)                                                             375.4     375.4     375.4     375.4      +0.0
+Delay-line sampler                                                                 870.8     870.8     870.8     870.8      +0.0
+Heaters (quiet + noisy)                                                            910.9     910.9     220.2     910.9      +0.0
+Leaky nodes (4 variants; v5 48, v6 64)                                             939.7    1234.9    1234.9    1234.9    +295.3
+Latch arrays (32 static + 8 oscillating)                                          1038.5    1038.5    1038.5    1038.5      +0.0
+Long-wire pair                                                                     131.4     131.4     131.4     131.4      +0.0
+Chaotic network + oddities (not built in v5 / v6)                                    0.0       0.0       0.0       0.0      +0.0
+Galois ring (15a)                                                                   92.6      92.6      92.6      92.6      +0.0
+GHz counter-limit probe (4 rings + / 16 dividers; v6)                                0.0     670.6     670.6       0.0    +670.6
+TOTAL (hierarchical synthesis)                                                   12095.4   12425.7   11717.5   11641.2    +330.3
+TOTAL (flattened synthesis, as the layout flow does)                             10965.5   11509.8   10774.1   10755.3    +544.3
+  cells / sequential cells (flattened)                                          1494/175  1630/171  1554/171  1536/155
+  flattened total / 11,500 um2 comfortable limit                                   95.4%    100.1%     93.7%     93.5%
+
+v5 reference (ARCHITECTURE.md section 17): 10,966 um2 flattened, 81.4 % utilisation after layout.
