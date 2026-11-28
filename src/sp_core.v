@@ -1,9 +1,14 @@
 // sp_core.v - read-out and block assembly of SXA-1, architecture version 3 (ARCHITECTURE.md
-// section 15 and 15a), design version 6 (section 18).  Pin and configuration-chain map: docs/REGISTERS.md.
+// section 15 and 15a), design version 7 (section 19).  Pin and configuration-chain map: docs/REGISTERS.md.
 // Build phases (section 15): 1 read-out + 4 rings + 2 quiet / 2 noisy heater units + 8 leaky nodes + beat flop;
-// 2 all Class A (v6: + the GHz counter-limit probe); 3 + Class B; 4 + Class C (chaotic network, Galois ring, oddities).
+// 2 all Class A (v6: + the GHz counter-limit probe; v7: + the side-channel target); 3 + Class B; 4 + Class C (chaotic
+// network, Galois ring, oddities).
 // v6 (owner's decision): counter C and the bit-statistics mode removed (the host knows the gate length and counts
 // 1s and transitions from the RAW pin); 64 leaky nodes (16 per variant); the GHz counter-limit probe (sp_probe).
+// v7 (owner's decision): rings 14 and 15 removed (counter codes 16 and 17 count 0, chain bits 33 and 34 have no
+// effect); a side-channel target for a key-recovery experiment (sp_target: two PRESENT S-boxes into an 8-bit register
+// R, R never observable, a switchable leak amplifier; enables on chain bits 60 and 54); DL_HOLD (bits 62:61) holds the
+// read byte at a delay-line tap byte so the host can stream the taps while ui_in carries the target's input.
 `timescale 1ns / 1ps
 `default_nettype none
 
@@ -190,8 +195,10 @@ module sp_ringset #(
   wire _unused = &{1'b0, en};
 endmodule
 
+// ageing rings: pairs 0/1 and 2/3 (stress one, rest its twin); v7: NA = 4 keeps both pairs, NA = 2 only pair 0/1
 module sp_ageset #(
-    parameter N = 18
+    parameter N  = 18,
+    parameter NA = 4
 ) (
     input  wire [3:0] en,
     input  wire       byp,
@@ -200,10 +207,15 @@ module sp_ageset #(
 );
   genvar r;
   generate
-    for (r = 0; r < 4; r = r + 1) begin : g_r
+    // instance names as in v6 (g_r[r].u_ring)
+    for (r = 0; r < NA; r = r + 1) begin : g_r
       sp_ring #(.TYPE(0), .N(N), .PERIOD_PS(4600 + 10 * r)) u_ring (.en(en[r]), .byp(byp), .bsrc(bsrc), .osc(osc[r]));
     end
+    for (r = NA; r < 4; r = r + 1) begin : g_off
+      assign osc[r] = 1'b0;
+    end
   endgenerate
+  wire _unused = &{1'b0, en};
 endmodule
 
 // heaters: unit u is enabled by group u / 4 (quiet: 3 groups of 4 = near / mid / far; noisy: 2 groups of 4)
@@ -318,8 +330,9 @@ endmodule
 module sp_core #(
     parameter PHASE   = 1,
     // blocks (defaults from the phase; each can be overridden)
-    parameter NR      = (PHASE >= 2) ? 16 : 4,     // rings of the oscillator set
-    parameter EN_AGE  = (PHASE >= 2) ? 1 : 0,      // ageing pairs (4 rings)
+    parameter NR      = (PHASE >= 2) ? 14 : 4,     // rings of the oscillator set (v7: 14, rings 14 and 15 removed)
+    parameter EN_AGE  = (PHASE >= 2) ? 1 : 0,      // ageing pairs
+    parameter NAGE    = 4,                         // ageing rings built (v7: 4 = both pairs as in v6; 2 = pair 0/1 only)
     parameter EN_DL   = (PHASE >= 2) ? 1 : 0,      // delay-line sampler
     parameter NQH     = (PHASE >= 2) ? 12 : 2,     // quiet heater units
     parameter NNH     = (PHASE >= 2) ? 8 : 2,      // noisy heater units
@@ -332,6 +345,9 @@ module sp_core #(
     // v6: GHz counter-limit probe (4 short rings + /16 dividers, sp_probe).  Its enables are chain bits 56-59, the
     // oddities' bits: the two cannot be built together (the top builds no probe with SP_CHAOS_ODD)
     parameter EN_PRB  = (PHASE >= 2) ? 1 : 0,
+    // v7: side-channel target (sp_target) and the read-byte hold DL_HOLD.  Enables on chain bits 60 (target) and 54
+    // (leak amplifier), DL_HOLD on 62:61: bits of the chaotic network and the oddities, so not with SP_CHAOS_ODD
+    parameter EN_TGT  = (PHASE >= 2) ? 1 : 0,
     // structures that put two enabled drivers on one net (quiet heaters, fighting drivers, coupling of the ring
     // pair): Yosys reports them as "multiple conflicting drivers", so the flow needs ERROR_ON_SYNTH_CHECKS = false.
     // 0 = fallback without them (define SP_NO_MULTIDRIVE); version byte bit 3 tells the host which build it has
@@ -342,8 +358,9 @@ module sp_core #(
     //   0 ref A (inv_1 28), 1 ref B (inv_1 28), 2 nand4 tied (10), 3 self-timed (8), 4 nand2 tied (20),
     //   5 nor2 tied (14), 6 nor4 tied (4), 7 dlygate4sd3 (3), 8 clkdlybuf4s50 (3), 9 einvp (16), 10 xor2 (8),
     //   11 inv_1 + inv_8 load per stage (10; review fix, was a plain 6-stage inv_1 ring), 12 starved nand4 (10),
-    //   13 starved nor4 (4), 14 inv_1 (28), 15 spare inv_1 (20)
-    // Thermometer pair: inverter ring 0 (or 14) with the nand4 ring 2; supply pair: nand4 ring 2 with nor4 ring 6.
+    //   13 starved nor4 (4), 14 inv_1 (28), 15 spare inv_1 (20); v7: rings 14 and 15 are not built (NR = 14)
+    // Thermometer pair: inverter ring 0 with the nand4 ring 2 (rings 0 and 1 are the identical inverter twin);
+    // supply pair: nand4 ring 2 with nor4 ring 6.
     parameter [16*4-1:0]  RTYPES = {4'd0, 4'd0, 4'd11, 4'd10, 4'd14, 4'd8, 4'd7, 4'd6, 4'd5, 4'd4, 4'd2, 4'd1,
                                     4'd9, 4'd3, 4'd0, 4'd0},
     parameter [16*5-1:0]  RLENS  = {5'd20, 5'd28, 5'd4, 5'd10, 5'd10, 5'd8, 5'd16, 5'd3, 5'd3, 5'd4, 5'd14, 5'd20,
@@ -361,10 +378,14 @@ module sp_core #(
     input  wire       rst_n
 );
   localparam [7:0]  ID      = 8'h53;
-  // v6: 0x60 + phase (v5: 0x30 + phase), so a host can tell the v6 read map from the v5 one
-  localparam [7:0]  VERSION = 8'h60 | PHASE | ((EN_MD != 0) ? 8'h00 : 8'h08);
+  // v7: 0x70 + phase (v6: 0x60, v5: 0x30), so a host can tell v7 (rings 14 / 15 gone, target, DL_HOLD) from v6
+  localparam [7:0]  VERSION = 8'h70 | PHASE | ((EN_MD != 0) ? 8'h00 : 8'h08);
   localparam        CL      = 63;
   localparam [15:0] RMASK   = (NR >= 16) ? 16'hFFFF : ((16'd1 << NR) - 16'd1);
+  localparam [3:0]  AMASK   = (EN_AGE == 0) ? 4'h0 : ((NAGE >= 4) ? 4'hF : ((4'd1 << NAGE) - 4'd1));
+  // the secret key of the key-recovery experiment (localparam SP_TGT_KEY); its first line says not to open it
+  // before that experiment is done.  Used only as the KEY parameter of sp_target.
+`include "sp_secret.vh"
 
   wire rst = ~rst_n;
 
@@ -381,7 +402,8 @@ module sp_core #(
   wire [CL-1:0] cfg;
   wire          cfg_out;
   // asynchronously reset chain flops (review fix): heater groups 39-43, chaotic network 54, Galois ring 55,
-  // oddities 56-62 (fighting drivers, threshold inverter, coupled rings and their coupling); v6: probe enables 56-59
+  // oddities 56-62 (fighting drivers, threshold inverter, coupled rings and their coupling); v6: probe enables 56-59;
+  // v7: leak amplifier 54, target 60, DL_HOLD 62:61
   localparam [CL-1:0] CFG_ARST = (63'h7F << 56) | (63'h3 << 54) | (63'h1F << 39);
   sp_chain #(.CL(CL), .ARST(CFG_ARST)) u_chain (.clk(clk), .rst(rst), .shift(cfg_sh), .din(cfg_din), .q(cfg),
       .dout(cfg_out));
@@ -395,7 +417,7 @@ module sp_core #(
   wire [1:0]  raw_sel  = cfg[18:17];
   // every enable is also forced off while rst = 1 (review fix), whatever the chain holds
   wire [15:0] ring_en  = cfg[34:19] & RMASK & {16{~rst}};
-  wire [3:0]  age_en   = cfg[38:35] & {4{~rst}};
+  wire [3:0]  age_en   = cfg[38:35] & AMASK & {4{~rst}};
   wire [2:0]  qh_grp   = cfg[41:39] & {3{~rst}};
   wire [1:0]  nh_grp   = cfg[43:42] & {2{~rst}};
   wire        leak_val = cfg[44];
@@ -413,6 +435,14 @@ module sp_core #(
   wire [3:0]  prb_en   = cfg[59:56] & {4{~rst}};
   // fen, fa, fb, ten, xen, yen, ce; the enables (fen, ten, xen, yen, ce) forced off while rst = 1
   wire [6:0]  odd      = cfg[62:56] & {~rst, ~rst, ~rst, ~rst, 1'b1, 1'b1, ~rst};
+  // v7 side-channel target: enable bit 60, forced off while rst = 1 and while the chain shifts (R then holds, so a
+  // reconfiguration is quiet and R depends only on the inputs given while the target runs); leak amplifier bit 54
+  wire        tgt_en   = cfg[60] & ~rst & ~cfg_sh;
+  wire        amp_en   = cfg[54] & ~rst;
+  // v7 DL_HOLD (bits 62:61): 1, 2, 3 hold the read byte at the delay-line tap bytes 7, 8, 9 whatever RADDR is, so
+  // the host can stream the taps while ui_in carries the target's input; not while the chain shifts (read-back)
+  wire [1:0]  dl_hold  = cfg[62:61] & {2{EN_TGT != 0}};
+  wire [4:0]  raddr_e  = ((dl_hold != 2'd0) && !cfg_sh) ? (5'd6 + {3'd0, dl_hold}) : raddr;
 
   // clk/2 toggles: tog (rising edge) for the aggressors, bsrc (falling edge) as the ring bypass source and the
   // board-clock test source of counters A and B (the clock net itself never enters logic: CTS)
@@ -429,7 +459,7 @@ module sp_core #(
   wire [3:0] osc_age;
   generate
     if (EN_AGE) begin : g_age
-      sp_ageset #(.N(AGE_N)) u_age (.en(age_en), .byp(byp), .bsrc(bsrc), .osc(osc_age));
+      sp_ageset #(.N(AGE_N), .NA(NAGE)) u_age (.en(age_en), .byp(byp), .bsrc(bsrc), .osc(osc_age));
     end else begin : g_noage
       assign osc_age = 4'd0;
     end
@@ -448,6 +478,13 @@ module sp_core #(
       sp_probes u_prb (.en(prb_en), .byp(byp), .bsrc(bsrc), .rstn(rst_n), .osc(osc_prb));
     end else begin : g_noprb
       assign osc_prb = 4'd0;
+    end
+  endgenerate
+
+  // v7 side-channel target: no output port; ui_in is its input (the host's plaintext)
+  generate
+    if (EN_TGT) begin : g_tgt
+      sp_target #(.KEY(SP_TGT_KEY)) u_tgt (.clk(clk), .rstn(rst_n), .en(tgt_en), .amp(amp_en), .din(ui_in));
     end
   endgenerate
 
@@ -513,12 +550,12 @@ module sp_core #(
   endgenerate
 
   // ------------------------------------------------------------------ oscillator multiplexers
-  //   0: 0, 1: !bsrc (board clock / 2), 2-17: ring set, 18-21: ageing rings, 22: long-wire victim,
-  //   23-24: coupled pair, 25: chaotic network, 26: Galois ring, 27-30: probes 0-3 (3, 5, 7, 9 stages, / 16),
-  //   31: 0 (v6: the bit-statistics mode that used it on channel B is removed)
+  //   0: 0, 1: !bsrc (board clock / 2), 2-17: ring set (v7: 16, 17 = rings 14, 15 not built: 0), 18-21: ageing
+  //   rings, 22: long-wire victim, 23-24: coupled pair, 25: chaotic network, 26: Galois ring, 27-30: probes 0-3
+  //   (3, 5, 7, 9 stages, / 16), 31: 0 (v6: the bit-statistics mode that used it on channel B is removed)
   wire [31:0] osc_src = {1'b0, osc_prb, osc_garo, osc_ch, osc_y, osc_x, osc_lw, osc_age, osc_r, ~bsrc, 1'b0};
   localparam [31:0] OMASK = {1'b0, {4{EN_PRB != 0}}, EN_GARO != 0, EN_CH != 0, {2{EN_ODD != 0}}, EN_LW != 0,
-                             {4{EN_AGE != 0}}, RMASK, 2'b10};
+                             AMASK, RMASK, 2'b10};
   wire osc_a, osc_b;
   sp_omux #(.MASK(OMASK)) u_omux (.src_i(osc_src), .sel_a(sel_a), .sel_b(sel_b), .osc_a(osc_a), .osc_b(osc_b));
 
@@ -542,6 +579,8 @@ module sp_core #(
   //   pin is high (their low bits toggle at the oscillator rate: never onto a pin).
   //   Status: [0] chain output, [1] the gate as counter A's synchroniser sees it (v6; v5: counter C's), [2] glitch
   //   flag, [3] beat flop (retimed), [4] delay-line launch value of the last capture.
+  //   v7: the address is raddr_e (DL_HOLD may hold it at 7, 8 or 9).  Nothing of the side-channel target is a source
+  //   of this multiplexer (sp_target has no output).
   wire        ab_vis = ~gate_pin;
   wire [7:0]  status = {3'd0, dl_cq, beat_r, glitch, cnt_a_gs, cfg_out};
   wire [255:0] rd_src = {64'd0, 6'd0, thr_q, fight_q, lat_q, leak_q, dl_cap,
@@ -551,7 +590,7 @@ module sp_core #(
                                32'hFFFF_FFFF, 8'h1F, 8'hFF, 8'hFF};
   wire [7:0] rd;
   wire       rd_bit;
-  sp_rdmux #(.MASK(RDMASK)) u_rdmux (.src_i(rd_src), .addr(raddr), .bsel(rbit), .byte_o(rd), .bit_o(rd_bit));
+  sp_rdmux #(.MASK(RDMASK)) u_rdmux (.src_i(rd_src), .addr(raddr_e), .bsel(rbit), .byte_o(rd), .bit_o(rd_bit));
 
   // raw pin: 0 the selected bit of the read byte (node level for the host's own flip timing), 1 beat flop
   // (retimed to clk), 2 glitch flag, 3 low

@@ -1,4 +1,5 @@
-// sp_cells.v - the special structures of SXA-1 (ARCHITECTURE.md section 6 and 7).
+// sp_cells.v - the special structures of SXA-1 (ARCHITECTURE.md section 6 and 7; v6 counter-limit probe section 18;
+// v7 side-channel target sp_target / sp_sbox, section 19).
 //
 // Every structure is built from hand-instantiated sky130_fd_sc_hd cells marked (* keep *).
 // Naming rule for the layout flow (RSZ_DONT_TOUCH_RX = "pk_"):
@@ -797,7 +798,107 @@ module sp_probe #(
 endmodule
 
 // ---------------------------------------------------------------------------------------------------------------
-// sp_icg - clock gate of the configuration chain: GCLK = CLK while GATE (latched while CLK is low) is 1.
+// sp_sbox - the 4-bit PRESENT S-box (S = C 5 6 B 9 0 A D 3 E F 8 4 7 1 2) from 13 hand-instantiated cells (v7,
+// ARCHITECTURE.md section 19): the 14-operation bitsliced form of the PRESENT S-box (9 XOR / XNOR, 2 AND, 2 OR),
+// with each AND / OR built as NAND2 / NOR2 and its inversion folded into the following XNOR / XOR (93.8 um2).
+// a b c d = x[3] x[2] x[1] x[0]; y[0] is the least significant output bit.  Every cell and internal net is
+// protected (pk_); the structure signature (scripts/netcheck.py) evaluates the cell network for all 16 inputs.
+// ---------------------------------------------------------------------------------------------------------------
+module sp_sbox (
+    input  wire [3:0] x,
+    output wire [3:0] y
+);
+  wire pk_t1, pk_n2, pk_t3, pk_n4, pk_t1b, pk_t2c, pk_n5, pk_t2d, pk_n6;
+  (* keep *) sky130_fd_sc_hd__xor2_1  pk_g1  (.A(x[1]),   .B(x[2]),   .X(pk_t1));    // T1 = c ^ b
+  (* keep *) sky130_fd_sc_hd__nand2_1 pk_g2  (.A(x[2]),   .B(pk_t1),  .Y(pk_n2));    // !(b & T1)
+  (* keep *) sky130_fd_sc_hd__xnor2_1 pk_g3  (.A(x[3]),   .B(pk_n2),  .Y(pk_t3));    // T3 = a ^ (b & T1)
+  (* keep *) sky130_fd_sc_hd__xor2_1  pk_g4  (.A(x[0]),   .B(pk_t3),  .X(y[0]));     // y0 = d ^ T3
+  (* keep *) sky130_fd_sc_hd__nand2_1 pk_g5  (.A(pk_t1),  .B(pk_t3),  .Y(pk_n4));    // !(T1 & T3)
+  (* keep *) sky130_fd_sc_hd__xor2_1  pk_g6  (.A(pk_t1),  .B(y[0]),   .X(pk_t1b));   // T1' = T1 ^ y0
+  (* keep *) sky130_fd_sc_hd__xnor2_1 pk_g7  (.A(pk_n4),  .B(x[2]),   .Y(pk_t2c));   // T2' = (T1 & T3) ^ b
+  (* keep *) sky130_fd_sc_hd__nor2_1  pk_g8  (.A(x[0]),   .B(pk_t2c), .Y(pk_n5));    // !(d | T2')
+  (* keep *) sky130_fd_sc_hd__xnor2_1 pk_g9  (.A(pk_t1b), .B(pk_n5),  .Y(y[1]));     // y1 = T1' ^ (d | T2')
+  (* keep *) sky130_fd_sc_hd__xnor2_1 pk_g10 (.A(pk_t2c), .B(x[0]),   .Y(pk_t2d));   // T2'' = T2' ^ !d
+  (* keep *) sky130_fd_sc_hd__xor2_1  pk_g11 (.A(y[1]),   .B(pk_t2d), .X(y[3]));     // y3 = y1 ^ T2''
+  (* keep *) sky130_fd_sc_hd__nor2_1  pk_g12 (.A(pk_t2d), .B(pk_t1b), .Y(pk_n6));    // !(T2'' | T1')
+  (* keep *) sky130_fd_sc_hd__xnor2_1 pk_g13 (.A(pk_t3),  .B(pk_n6),  .Y(y[2]));     // y2 = T3 ^ (T2'' | T1')
+endmodule
+
+// ---------------------------------------------------------------------------------------------------------------
+// sp_target - side-channel target of the key-recovery experiment (v7, ARCHITECTURE.md section 19).
+//   R <= {S(din[7:4] ^ KEY[7:4]), S(din[3:0] ^ KEY[3:0])} on every rising clk edge while en = 1 (S = PRESENT S-box);
+//   while en = 0 the clock of R is gated off, so R holds and nothing in the target switches.  R is 8 reset-type flops
+//   (cleared by rstn).  KEY is the secret constant of src/sp_secret.vh (never printed by any test or script).
+//   The module has NO output port: R, the S-box nets and the amplifier wires reach nothing but the target's own cells
+//   and the dummy loads, so no function of R can appear on a pin or in the read multiplexer (the structure signature
+//   checks the loads of every target net in the laid-out netlist; test_target_no_leak checks the pins).
+//   Leak amplifier (amp = 1): each R bit also drives an and2_4 (R & amp) into a long dummy wire ending in an inv_1
+//   whose output goes nowhere; the wire length comes from the steered placement (src/config.json).  amp = 0: the
+//   and2_4 outputs stay 0, so only R itself and the and2_4 input pins switch (plain leakage).
+//   Cells: the clock gate u_icg (sp_icg), the reset buffer u_rb, the amplifier-enable buffer u_ae; the key stage
+//   g_k[i].u_kx (xor2_1, B tied to pk_one or pk_zero of the target's own conb_1 by the key bit: the same cells for
+//   every key, so no cell count depends on it); the two S-boxes g_s[n].u_sb (sp_sbox); per bit g_r[i]: pk_r
+//   (dfrtp_1, R bit i), pk_ad (and2_4) and pk_al (inv_1, dummy load).  All target nets except the gated clock and the
+//   inputs are protected (pk_): the flow may neither buffer nor resize them.
+// Behavioural (SP_BEHAV): the same function from a table, the clock gate's behavioural model and aw = R & amp.
+// ---------------------------------------------------------------------------------------------------------------
+module sp_target #(
+    parameter [7:0] KEY = 8'h00
+) (
+    input  wire       clk,
+    input  wire       rstn,    // asynchronous reset of R, active low
+    input  wire       en,      // target enable (the core forces it off in reset and while the chain shifts)
+    input  wire       amp,     // leak amplifier enable
+    input  wire [7:0] din      // = ui_in
+);
+  wire gclk;
+  sp_icg u_icg (.clk(clk), .gate(en), .gclk(gclk));
+`ifdef SP_BEHAV
+  function [3:0] sbox(input [3:0] v);
+    case (v)
+      4'h0: sbox = 4'hC;  4'h1: sbox = 4'h5;  4'h2: sbox = 4'h6;  4'h3: sbox = 4'hB;
+      4'h4: sbox = 4'h9;  4'h5: sbox = 4'h0;  4'h6: sbox = 4'hA;  4'h7: sbox = 4'hD;
+      4'h8: sbox = 4'h3;  4'h9: sbox = 4'hE;  4'hA: sbox = 4'hF;  4'hB: sbox = 4'h8;
+      4'hC: sbox = 4'h4;  4'hD: sbox = 4'h7;  4'hE: sbox = 4'h1;  default: sbox = 4'h2;
+    endcase
+  endfunction
+  reg  [7:0] r;
+  always @(posedge gclk or negedge rstn) begin
+    if (!rstn) r <= 8'd0;
+    else r <= {sbox(din[7:4] ^ KEY[7:4]), sbox(din[3:0] ^ KEY[3:0])};
+  end
+  wire [7:0] aw = r & {8{amp}};   // the amplifier wires
+`else
+  wire pk_rb, pk_ae, pk_one, pk_zero;
+  wire [7:0] pk_x, pk_d, pk_q, pk_aw;
+  (* keep *) sky130_fd_sc_hd__buf_1  u_rb   (.A(rstn), .X(pk_rb));
+  (* keep *) sky130_fd_sc_hd__buf_2  u_ae   (.A(amp), .X(pk_ae));
+  (* keep *) sky130_fd_sc_hd__conb_1 pk_tie (.HI(pk_one), .LO(pk_zero));
+  genvar i;
+  generate
+    for (i = 0; i < 8; i = i + 1) begin : g_k
+      // both branches have the same instance path (g_k[i].g_t.u_kx): no instance name depends on the key
+      if (KEY[i]) begin : g_t
+        (* keep *) sky130_fd_sc_hd__xor2_1 u_kx (.A(din[i]), .B(pk_one), .X(pk_x[i]));
+      end else begin : g_t
+        (* keep *) sky130_fd_sc_hd__xor2_1 u_kx (.A(din[i]), .B(pk_zero), .X(pk_x[i]));
+      end
+    end
+    for (i = 0; i < 2; i = i + 1) begin : g_s
+      sp_sbox u_sb (.x(pk_x[4*i+:4]), .y(pk_d[4*i+:4]));
+    end
+    for (i = 0; i < 8; i = i + 1) begin : g_r
+      (* keep *) sky130_fd_sc_hd__dfrtp_1 pk_r  (.CLK(gclk), .D(pk_d[i]), .RESET_B(pk_rb), .Q(pk_q[i]));
+      (* keep *) sky130_fd_sc_hd__and2_4  pk_ad (.A(pk_q[i]), .B(pk_ae), .X(pk_aw[i]));
+      (* keep *) sky130_fd_sc_hd__inv_1   pk_al (.A(pk_aw[i]), .Y());
+    end
+  endgenerate
+`endif
+endmodule
+
+// ---------------------------------------------------------------------------------------------------------------
+// sp_icg - clock gate of the configuration chain (and, v7, of the target's R): GCLK = CLK while GATE (latched while
+// CLK is low) is 1.
 // The cell is the library's integrated clock gate, so clock-tree synthesis and timing treat it as a clock gater.
 // ---------------------------------------------------------------------------------------------------------------
 module sp_icg (
