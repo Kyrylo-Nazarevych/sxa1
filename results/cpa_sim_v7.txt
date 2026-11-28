@@ -1,0 +1,26 @@
+# host/cpa_sim.py, 28 Nov 2026: simulated CPA on the v7 side-channel target (Hamming-distance model of R, Gaussian noise;
+# each trial has its own random key made by the script, never the chip's). SNR = variance of the switching signal /
+# variance of the noise per trace. Commands: python host/cpa_sim.py --trials 20 --seed 11 ; ... --mode raddr8 --seed 12
+# Self-check of the real-trace path (rank_key_guesses on synthetic traces with a negative sign and a per-group offset,
+# 20-sample traces, the --traces .npz command line, edge_position): the right key ranked first in each case.
+
+## Free input (near-field probe, supply shunt; or delay-line streaming with the DL_HOLD option)
+CPA on R = S(x ^ K) per nibble, Hamming-distance model, Gaussian noise; mode random; 20 trials per SNR, each with its own random key (not the chip's)
+traces needed for >= 90 % of the trials to rank the right guess first (grid steps of sqrt 2; '> 4194304' = not reached)
+     SNR    whole key   low nibble  high nibble
+      10           23           16           23
+       1           91           45           64
+     0.1          256          256          256
+    0.01         2896         2896         2048
+   0.001        32768        32768        32768
+
+## Delay-line streaming in the submitted build (RADDR held at a tap byte: only ui_in[7:5] varies)
+CPA on R = S(x ^ K) per nibble, Hamming-distance model, Gaussian noise; mode raddr8; 20 trials per SNR, each with its own random key (not the chip's)
+traces needed for >= 90 % of the trials to rank the right guess first (grid steps of sqrt 2; '> 4194304' = not reached)
+(raddr8: the low nibble's input never changes, so neither it nor the whole key can be recovered this way; SNR here is that of the high nibble alone, the only part that switches)
+     SNR    whole key   low nibble  high nibble
+      10          n/a          n/a           16
+       1          n/a          n/a           32
+     0.1          n/a          n/a          256
+    0.01          n/a          n/a         2048
+   0.001          n/a          n/a        32768

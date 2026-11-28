@@ -1,0 +1,29 @@
+Block (um2, cell area, hierarchical synthesis)                                        v6        v7      v7fb    v7att1    v7att2   v7notgt   v7 - v6
+Counter A (16-bit ripple + gate sync)                                              609.3     609.3     609.3     609.3     609.3     609.3      +0.0
+Counter B (16-bit ripple + gate sync)                                              609.3     609.3     609.3     609.3     609.3     609.3      +0.0
+Configuration chain (63 flops + clock gate)                                       1431.4    1431.4    1431.4    1431.4    1431.4    1431.4      +0.0
+Oscillator multiplexers (2 x 32:1)                                                 489.2     415.4     415.4     436.7     415.4     415.4     -73.8
+Read multiplexer (32 bytes, + raw bit)                                            1512.7    1512.7    1512.7    1512.7    1512.7    1512.7      +0.0
+Beat flop                                                                           90.1      90.1      90.1      90.1      90.1      90.1      +0.0
+Glue (toggles, enables, gate / latch logic, divided outputs, raw pin; DL_HOLD if built)     639.4     628.1     610.6     696.9     684.4     614.3     -11.3
+  READ-OUT TOTAL                                                                  5381.4    5296.3    5278.8    5386.4    5352.6    5282.6     -85.1
+Rings (oscillator set; v7: 14, rings 14 and 15 removed)                           1719.1    1490.2    1490.2    1490.2    1490.2    1490.2    -229.0
+Ageing rings (v6: 4; v7: 2, attempt 1: 4)                                          375.4     191.4     191.4     375.4     191.4     191.4    -183.9
+Delay-line sampler                                                                 870.8     870.8     870.8     870.8     870.8     870.8      +0.0
+Heaters (quiet + noisy)                                                            910.9     910.9     220.2     910.9     910.9     910.9      +0.0
+Leaky nodes (4 variants, 64)                                                      1234.9    1234.9    1234.9    1234.9    1234.9    1234.9      +0.0
+Latch arrays (32 static + 8 oscillating)                                          1038.5    1038.5    1038.5    1038.5    1038.5    1038.5      +0.0
+Long-wire pair                                                                     131.4     131.4     131.4     131.4     131.4     131.4      +0.0
+Chaotic network + oddities (not built in v5 to v7)                                   0.0       0.0       0.0       0.0       0.0       0.0      +0.0
+Galois ring (15a)                                                                   92.6      92.6      92.6      92.6      92.6      92.6      +0.0
+GHz counter-limit probe (4 rings + / 16 dividers; v6)                              670.6     670.6     670.6     670.6     670.6     670.6      +0.0
+Side-channel target (R, 2 S-boxes, key stage, clock gate, amplifier; v7)             0.0     588.1     588.1     588.1     588.1       0.0    +588.1
+TOTAL (hierarchical synthesis)                                                   12425.7   12515.8   11807.6   12789.8   12572.1   11913.9     +90.1
+TOTAL (flattened synthesis, as the layout flow does)                             11509.8   11568.6   10844.2   11851.4   11601.1   10885.4     +58.8
+  cells / sequential cells (flattened)                                          1630/171  1578/180  1500/180  1669/180  1607/180  1498/171
+  flattened total / 11,500 um2 comfortable limit                                  100.1%    100.6%     94.3%    103.1%    100.9%     94.7%
+
+v7 (shipped): SP_NAGE=2 SP_HOLD=0; v7att1: SP_NAGE=4 SP_HOLD=1 (attempt 1); v7att2: SP_NAGE=2 SP_HOLD=1 (attempt 2); v7notgt: v7 without the target
+v6 reference (ARCHITECTURE.md section 18): 11,510 um2 flattened, 82.9 % utilisation after layout.
+v7 after layout (results/layout_v7.txt, layout_v7_fallback.txt): main 84.50 % utilisation, 13,937 um2 standard-cell area (v6 82.9 %, 13,673 um2); fallback 79.75 % (v6 78.8 %).
+Earlier attempts (ARCHITECTURE.md section 19): v7att1 85.06 %, v7att2 84.65 %, v7 with the v6 steering list 84.46 %, with spread 1.5 84.33 %.

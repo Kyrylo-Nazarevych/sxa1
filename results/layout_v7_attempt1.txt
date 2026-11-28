@@ -1,0 +1,28 @@
+# ATTEMPT 1, NOT SHIPPED (ARCHITECTURE.md section 19): rings 14 / 15 removed, all four ageing rings kept (the
+# owner's first choice), side-channel target, leak amplifier and the DL_HOLD option; target not steered.
+# Run v7t1 (LibreLane 3.0.14 via tt-support-tools). Stopped by the agent during detailed routing once the
+# utilisation after the post-route repair was known to exceed 84 % (detailed routing does not change it; v6 kept
+# 82.9 % from that step to the end). Main build only: with the main build above 84 % the attempt fails whatever
+# the fallback gives. Utilisation and standard-cell area per step (or_metrics_out.json of each step):
+13-openroad-floorplan 72.43 11946.5
+18-openroad-cutrows 72.43 11946.5
+19-openroad-tapendcapinsertion 74.14 12228
+21-openroad-generatepdn 74.14 12228
+28-openroad-globalplacement 74.14 12228
+32-openroad-repairdesignpostgpl 76.48 12613.3
+34-openroad-detailedplacement 76.48 12613.3
+35-openroad-cts 80.87 13337.8
+37-openroad-resizertimingpostcts 84.93 14008.4
+39-openroad-globalrouting 84.93 14008.4
+41-openroad-repairdesignpostgrt 85.06 14028.5
+
+## Global routing (step 39): congestion
+Total            10001          6549           65.48%             0 /  1 /  1
+[INFO GRT-0018] Total wirelength: 69993 um
+
+## Detailed routing (step 45) when stopped
+    Completing 40% with 308 violations.
+    Completing 50% with 308 violations.
+    Completing 60% with 1230 violations.
+    Completing 70% with 1230 violations.
+harden rc=143 in 373 s

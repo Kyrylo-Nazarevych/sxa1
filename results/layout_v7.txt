@@ -1,0 +1,353 @@
+# Layout run v7d (LibreLane 3.0.14 via tt-support-tools), Fri Nov 27 21:07:55 MST 2026
+  "VERILOG_DEFINES": ["SP_PHASE=4"],
+  "PL_TARGET_DENSITY_PCT": 72,
+  "RUN_POST_GRT_DESIGN_REPAIR": true,
+  "ERROR_ON_SYNTH_CHECKS": false,
+ageing rings built (SP_NAGE default of the top): 2
+harden rc=0 in 269 s
+
+## Flow digest (scripts/flow_report.py)
+design__die__area = 17954.7
+design__core__area = 16493.3
+design__instance__area = 16493.3
+design__instance__area__stdcell = 13937.1
+design__instance__utilization = 0.845016
+design__instance__count = 2917
+design__instance__count__stdcell = 1966
+design__instance__area__class:timing_repair_buffer = 1099.8
+design__instance__count__class:timing_repair_buffer = 149
+design__instance__count__class:clock_buffer = 30
+design__instance__count__class:inverter = 489
+route__wirelength = 37307
+route__drc_errors = 0
+route__antenna_violation__count = 0
+magic__drc_error__count = 0
+design__lvs_error__count = 0
+design__lvs_unmatched_device__count = 0
+design__lvs_unmatched_net__count = 0
+design__lvs_unmatched_pin__count = 0
+antenna__violating__nets = 0
+antenna__violating__pins = 0
+design__max_slew_violation__count = 153
+design__max_cap_violation__count = 0
+design__max_fanout_violation__count = 0
+timing__setup_vio__count = 0
+timing__hold_vio__count = 0
+power__total = 0.0005239289021119475
+-- per corner (setup ws / hold ws / setup vio / hold vio)
+max_ff_n40C_1v95         setup 7.639363136087034  hold 0.1333195258592599  setup_vio 0  hold_vio 0
+max_ss_100C_1v60         setup 3.408887490994703  hold 0.8465227647351857  setup_vio 0  hold_vio 0
+max_tt_025C_1v80         setup 6.346869875973652  hold 0.3256588424436942  setup_vio 0  hold_vio 0
+min_ff_n40C_1v95         setup 7.710222012414736  hold 0.12508339162929563  setup_vio 0  hold_vio 0
+min_ss_100C_1v60         setup 3.6106088030252246  hold 0.8220317992308153  setup_vio 0  hold_vio 0
+min_tt_025C_1v80         setup 6.475206332179405  hold 0.3126723413127655  setup_vio 0  hold_vio 0
+nom_ff_n40C_1v95         setup 7.677791064680596  hold 0.12918189106291533  setup_vio 0  hold_vio 0
+nom_ss_100C_1v60         setup 3.5179291586651966  hold 0.8339467130680692  setup_vio 0  hold_vio 0
+nom_tt_025C_1v80         setup 6.410209433587512  hold 0.31911474366226394  setup_vio 0  hold_vio 0
+
+## Max-slew digest (scripts/slew_nets.py)
+max_ff_n40C_1v95       max-slew violating pins    0
+max_ss_100C_1v60       max-slew violating pins  153  worst slew 1.148 ns (limit 0.75)
+max_tt_025C_1v80       max-slew violating pins    0
+min_ff_n40C_1v95       max-slew violating pins    0
+min_ss_100C_1v60       max-slew violating pins  115  worst slew 1.014 ns (limit 0.75)
+min_tt_025C_1v80       max-slew violating pins    0
+nom_ff_n40C_1v95       max-slew violating pins    0
+nom_ss_100C_1v60       max-slew violating pins  130  worst slew 1.078 ns (limit 0.75)
+nom_tt_025C_1v80       max-slew violating pins    0
+
+nom_ss_100C_1v60: 130 violating pins on 17 nets
+    17 pins  worst 1.078 ns  net net30  driver fanout30 (clkbuf_1)
+    17 pins  worst 1.039 ns  net net26  driver fanout26 (clkbuf_1)
+    17 pins  worst 0.805 ns  net net22  driver fanout22 (clkbuf_1)
+    11 pins  worst 0.877 ns  net net42  driver fanout42 (clkbuf_1)
+    10 pins  worst 0.839 ns  net net31  driver fanout31 (buf_1)
+     9 pins  worst 0.887 ns  net net27  driver fanout27 (buf_1)
+     7 pins  worst 0.917 ns  net net1  driver input1 (buf_1)
+     7 pins  worst 0.800 ns  net net12  driver input12 (buf_1)
+     6 pins  worst 0.896 ns  net u_core.g_garo.u_garo.pk_n[0]  driver u_core.g_garo.u_garo.pk_hd (mux2i_1)
+     5 pins  worst 0.975 ns  net u_core.u_rings.g_r[6].g_on.u_ring.g_conv.pk_n[3]  driver u_core.u_rings.g_r[6].g_on.u_ring.g_conv.g_st[2].genblk1.genblk1.genblk1.genblk1.t.pk_c (nor4_1)
+     5 pins  worst 0.970 ns  net u_core.u_rings.g_r[6].g_on.u_ring.g_conv.pk_n[1]  driver u_core.u_rings.g_r[6].g_on.u_ring.g_conv.g_st[0].genblk1.genblk1.genblk1.genblk1.t.pk_c (nor4_1)
+     5 pins  worst 0.891 ns  net u_core.u_rings.g_r[6].g_on.u_ring.g_conv.pk_n[2]  driver u_core.u_rings.g_r[6].g_on.u_ring.g_conv.g_st[1].genblk1.genblk1.genblk1.genblk1.t.pk_c (nor4_1)
+     3 pins  worst 0.848 ns  net u_core.u_rings.g_r[13].g_on.u_ring.g_conv.pk_n[4]  driver u_core.u_rings.g_r[13].g_on.u_ring.g_conv.g_st[3].genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.t.pk_c (nor4_1)
+     3 pins  worst 0.847 ns  net u_core.u_rings.g_r[6].g_on.u_ring.g_conv.pk_n[4]  driver u_core.u_rings.g_r[6].g_on.u_ring.g_conv.g_st[3].genblk1.genblk1.genblk1.genblk1.t.pk_c (nor4_1)
+     3 pins  worst 0.778 ns  net _279_  driver _646_ (a221oi_1)
+     3 pins  worst 0.773 ns  net _178_  driver _541_ (a21oi_1)
+     2 pins  worst 0.802 ns  net _167_  driver _529_ (a221oi_1)
+
+## Leaky-node write-enable and data driver nets: slew at the writer pins (scripts/leak_slew.tcl)
+u_core.u_leak.g_v[0].u_lk.pk_dn[0]                  8 writer pins  worst slew 0.248 ns
+u_core.u_leak.g_v[0].u_lk.pk_dn[1]                  8 writer pins  worst slew 0.251 ns
+u_core.u_leak.g_v[0].u_lk.pk_we[0]                  8 writer pins  worst slew 0.232 ns
+u_core.u_leak.g_v[0].u_lk.pk_we[1]                  8 writer pins  worst slew 0.247 ns
+u_core.u_leak.g_v[1].u_lk.pk_dn[0]                  8 writer pins  worst slew 0.221 ns
+u_core.u_leak.g_v[1].u_lk.pk_dn[1]                  8 writer pins  worst slew 0.224 ns
+u_core.u_leak.g_v[1].u_lk.pk_we[0]                  8 writer pins  worst slew 0.242 ns
+u_core.u_leak.g_v[1].u_lk.pk_we[1]                  8 writer pins  worst slew 0.256 ns
+u_core.u_leak.g_v[2].u_lk.pk_dn[0]                  8 writer pins  worst slew 0.204 ns
+u_core.u_leak.g_v[2].u_lk.pk_dn[1]                  8 writer pins  worst slew 0.229 ns
+u_core.u_leak.g_v[2].u_lk.pk_we[0]                  8 writer pins  worst slew 0.204 ns
+u_core.u_leak.g_v[2].u_lk.pk_we[1]                  8 writer pins  worst slew 0.260 ns
+u_core.u_leak.g_v[3].u_lk.pk_dn[0]                  8 writer pins  worst slew 0.207 ns
+u_core.u_leak.g_v[3].u_lk.pk_dn[1]                  8 writer pins  worst slew 0.204 ns
+u_core.u_leak.g_v[3].u_lk.pk_we[0]                  8 writer pins  worst slew 0.227 ns
+u_core.u_leak.g_v[3].u_lk.pk_we[1]                  8 writer pins  worst slew 0.216 ns
+16 nets, worst slew 0.260 ns (limit 0.75 ns)
+
+## Structural netlist check (scripts/netcheck.py)
+STRUCTURE SIGNATURE (source): PASS
+STRUCTURE SIGNATURE (final netlist): PASS
+phase 4: source has 1025 hand-instantiated cells (840 protected pk_*), final netlist has 2917 cells
+
+Hand-instantiated cells by type: source / found unchanged in final netlist
+  sky130_fd_sc_hd__and2_1                 25    25
+  sky130_fd_sc_hd__and2_4                  8     8
+  sky130_fd_sc_hd__and2b_1                 5     5
+  sky130_fd_sc_hd__buf_1                  53    53
+  sky130_fd_sc_hd__buf_2                  28    28
+  sky130_fd_sc_hd__buf_4                   5     5
+  sky130_fd_sc_hd__clkdlybuf4s50_1         3     3
+  sky130_fd_sc_hd__conb_1                 19    19
+  sky130_fd_sc_hd__dfrtp_1                 8     8
+  sky130_fd_sc_hd__dfrtp_2                16    16
+  sky130_fd_sc_hd__dfxtp_1                24    24
+  sky130_fd_sc_hd__dlclkp_1                2     2
+  sky130_fd_sc_hd__dlygate4sd3_1          21    21
+  sky130_fd_sc_hd__einvn_8                12    12
+  sky130_fd_sc_hd__einvp_1                80    80
+  sky130_fd_sc_hd__einvp_8                12    12
+  sky130_fd_sc_hd__inv_1                 342   342
+  sky130_fd_sc_hd__inv_2                  44    44
+  sky130_fd_sc_hd__inv_4                  16    16
+  sky130_fd_sc_hd__inv_8                  10    10
+  sky130_fd_sc_hd__maj3_1                  8     8
+  sky130_fd_sc_hd__mux2_1                  1     1
+  sky130_fd_sc_hd__mux2i_1                17    17
+  sky130_fd_sc_hd__nand2_1                24    24
+  sky130_fd_sc_hd__nand2_2                 8     8
+  sky130_fd_sc_hd__nand2_4                 8     8
+  sky130_fd_sc_hd__nand2b_1               18    18
+  sky130_fd_sc_hd__nand3_1                84    84
+  sky130_fd_sc_hd__nand4_1                36    36
+  sky130_fd_sc_hd__nor2_1                 18    18
+  sky130_fd_sc_hd__nor4_1                 24    24
+  sky130_fd_sc_hd__or2_1                   8     8
+  sky130_fd_sc_hd__xnor2_1                14    14
+  sky130_fd_sc_hd__xor2_1                 24    24
+missing: 0; protected cells with changed type: 0; unprotected interface cells resized: 0
+
+Unprotected input nets of hand cells fanned out by the flow (buffers / clock tree, allowed): 9
+  buffered ('u_core.bsrc', ['net30', 'net31'])
+  buffered ('u_core.byp', ['net24', 'net25', 'net26', 'net27'])
+  buffered ('u_core.g_dl.u_dl.cclk', ['clknet_1_0__leaf_u_core.g_dl.u_dl.cclk', 'clknet_1_1__leaf_u_core.g_dl.u_dl.cclk'])
+  buffered ('u_core.aggr', ['net22', 'u_core.aggr'])
+  buffered ('rst_n', ['net1', 'net77', 'net78'])
+  buffered ('u_core.g_tgt.u_tgt.gclk', ['clknet_1_0__leaf_u_core.g_tgt.u_tgt.gclk', 'clknet_1_1__leaf_u_core.g_tgt.u_tgt.gclk', 'u_core.g_tgt.u_tgt.gclk'])
+  buffered ('clk', ['clknet_1_0__leaf_clk', 'clknet_1_1__leaf_clk'])
+  buffered ('u_core.u_leak.dat', ['net23', 'u_core.u_leak.dat'])
+  buffered ('uio_in[3]', ['net13', 'net66'])
+Protected nets split over several final nets: 0
+Protected nets read by synthesised logic (the read path, expected): 0
+Read-path output nets of protected readers buffered by the flow (allowed): 0
+Protected nets with cells inserted by the flow: 0
+v7: antenna diodes on the leak amplifier's dummy wires (allowed: extra load on a dummy wire): 0 on 0 wires
+Multi-driver protected nets (source drivers -> final drivers): 12
+   ('u_core.g_qh.u_qheat.g_u[0].u_qh.pk_h', 2, 2)
+   ('u_core.g_qh.u_qheat.g_u[10].u_qh.pk_h', 2, 2)
+   ('u_core.g_qh.u_qheat.g_u[11].u_qh.pk_h', 2, 2)
+   ('u_core.g_qh.u_qheat.g_u[1].u_qh.pk_h', 2, 2)
+   ('u_core.g_qh.u_qheat.g_u[2].u_qh.pk_h', 2, 2)
+   ('u_core.g_qh.u_qheat.g_u[3].u_qh.pk_h', 2, 2)
+   ('u_core.g_qh.u_qheat.g_u[4].u_qh.pk_h', 2, 2)
+   ('u_core.g_qh.u_qheat.g_u[5].u_qh.pk_h', 2, 2)
+   ('u_core.g_qh.u_qheat.g_u[6].u_qh.pk_h', 2, 2)
+   ('u_core.g_qh.u_qheat.g_u[7].u_qh.pk_h', 2, 2)
+
+Cells in the final netlist by class:
+  clock tree / clock cells         73
+  fill/decap/tap                   1176
+  hand-instantiated                1025
+  synthesised / resizer logic      630
+  tie (flow)                       13
+
+STRUCTURAL CHECK: PASS
+
+## Placement (scripts/placement.py)
+ageing rings             38 cells  x   78.7- 141.7  y    2.7-   8.2  centroid (103.2, 3.9)
+chain                     1 cells  x   80.5-  80.5  y   38.1-  38.1  centroid (80.5, 38.1)
+delay line               42 cells  x    4.1- 104.4  y   40.8-  87.0  centroid (45.9, 60.6)
+delay line start (pre-delay 0-5)    6 cells  x   12.0-  28.1  y   40.8-  49.0  centroid (21.8, 45.3)
+latches                  80 cells  x    4.1- 114.1  y   81.6- 106.1  centroid (54.3, 94.8)
+leaky nodes              64 cells  x   19.8- 154.6  y   59.8- 106.1  centroid (107.1, 86.8)
+noisy heater group 0     12 cells  x   48.3-  67.6  y   21.8-  38.1  centroid (55.3, 30.1)
+noisy heater group 1     12 cells  x  125.1- 138.9  y    2.7-  16.3  centroid (132.6, 11.3)
+probe 0 (3 st.)          11 cells  x  106.7- 138.9  y   19.0-  32.6  centroid (126.0, 25.0)
+probe 1 (5 st.)          13 cells  x  106.3- 142.6  y    5.4-  24.5  centroid (123.8, 16.7)
+probe 2 (7 st.)          15 cells  x  102.1- 140.8  y    2.7-  21.8  centroid (122.1, 7.8)
+probe 3 (9 st.)          17 cells  x  114.1- 138.9  y   21.8-  54.4  centroid (127.4, 31.0)
+quiet heater group 0      8 cells  x   23.5-  58.9  y   51.7-  73.4  centroid (41.0, 59.8)
+quiet heater group 1      8 cells  x   69.9- 106.3  y   38.1-  59.8  centroid (88.2, 49.3)
+quiet heater group 2      8 cells  x  118.2- 148.6  y   89.8-  97.9  centroid (135.2, 94.5)
+ring  0                  29 cells  x   18.9-  59.3  y   19.0-  51.7  centroid (29.5, 35.6)
+ring  1                  29 cells  x    4.6-  33.6  y   29.9-  43.5  centroid (14.3, 38.5)
+ring  2                  11 cells  x   28.1-  50.6  y   29.9-  49.0  centroid (38.7, 41.3)
+ring  3                  32 cells  x    4.6-  29.0  y    2.7-  13.6  centroid (15.3, 6.5)
+ring  4                  21 cells  x    4.1-  21.2  y   27.2-  35.4  centroid (10.4, 32.1)
+ring  5                  15 cells  x    5.1-  24.8  y   21.8-  29.9  centroid (10.2, 25.2)
+ring  6                   5 cells  x   25.8-  46.9  y   35.4-  43.5  centroid (35.0, 39.7)
+ring  7                   4 cells  x   31.3-  44.2  y   16.3-  27.2  centroid (37.7, 21.1)
+ring  8                   4 cells  x   38.6-  49.7  y   16.3-  16.3  centroid (44.2, 16.3)
+ring  9                  18 cells  x    4.6-  23.0  y   13.6-  19.0  centroid (11.3, 16.8)
+ring 10                  10 cells  x   45.1-  62.1  y    2.7-  10.9  centroid (57.1, 5.7)
+ring 11                  21 cells  x   27.1-  48.3  y    2.7-  10.9  centroid (37.6, 5.4)
+ring 12                  12 cells  x   64.9-  78.2  y    2.7-   8.2  centroid (71.5, 5.0)
+ring 13                   6 cells  x   67.6-  75.9  y   13.6-  19.0  centroid (70.5, 16.3)
+target R flops            8 cells  x  135.2- 144.9  y   49.0-  68.0  centroid (142.7, 57.5)
+target S-boxes           26 cells  x  128.3- 142.6  y   43.5-  76.2  centroid (136.7, 61.4)
+target amplifier drivers    8 cells  x  149.0- 152.7  y   43.5-  76.2  centroid (151.9, 61.9)
+target amplifier loads    8 cells  x   23.5-  44.6  y   43.5-  73.4  centroid (36.8, 60.2)
+
+ring  0 / ring  2: centroid distance 10.8 um, shared rows 6 of 12, mean nearest-cell distance 6.6 / 5.1 um
+ring  2 / ring  6: centroid distance 4.1 um, shared rows 4 of 7, mean nearest-cell distance 4.9 / 3.3 um
+ring  0 / ring  1: centroid distance 15.4 um, shared rows 6 of 11, mean nearest-cell distance 7.6 / 6.3 um
+probe 0 (3 stages): ring cells within 26.7 x 13.6 um, loop length (cell to cell) 61.0 um, device under test 24.5 um from the last stage
+probe 1 (5 stages): ring cells within 25.8 x 16.3 um, loop length (cell to cell) 71.4 um, device under test 14.5 um from the last stage
+probe 2 (7 stages): ring cells within 37.3 x 16.3 um, loop length (cell to cell) 107.5 um, device under test 11.0 um from the last stage
+probe 3 (9 stages): ring cells within 17.0 x 32.6 um, loop length (cell to cell) 120.2 um, device under test 20.0 um from the last stage
+
+target R flops: centroid 121.5 um from the delay line's first six pre-delay cells; amplifier drivers 131.1 um
+target R flops: centroid 96.9 um from the whole delay line's centroid
+amplifier wires, driver to dummy load (Manhattan): 109 to 145 um, mean 123 um
+wire capacitance (extracted, nominal): amplifier wires 20.7 to 39.4 fF (mean 26.9); R output nets 0.5 to 2.0 fF (mean 1.4); pins not included
+noisy heater group 0  : centroid distance to the thermometer pair 22.8 um
+noisy heater group 1  : centroid distance to the thermometer pair 102.1 um
+probe 0 (3 st.)       : centroid distance to the thermometer pair 92.9 um
+probe 1 (5 st.)       : centroid distance to the thermometer pair 92.3 um
+probe 2 (7 st.)       : centroid distance to the thermometer pair 93.2 um
+probe 3 (9 st.)       : centroid distance to the thermometer pair 93.6 um
+quiet heater group 0  : centroid distance to the thermometer pair 22.5 um
+quiet heater group 1  : centroid distance to the thermometer pair 55.2 um
+quiet heater group 2  : centroid distance to the thermometer pair 115.6 um
+
+## Steered cells: displacement from their targets (scripts/place_check.py, final DEF)
+tt_um_kyrylo_nazarevych_sense.def (final): 101 steered cells, 0 not found
+  u_core.g_nh.u_nheat.unit0                                     12 cells  mean move    5.5 um  max   14.3 um
+  u_core.g_nh.u_nheat.unit1                                     12 cells  mean move    2.8 um  max    5.6 um
+  u_core.g_qh.u_qheat.unit0                                      8 cells  mean move    4.0 um  max   11.8 um
+  u_core.g_qh.u_qheat.unit1                                      8 cells  mean move    5.5 um  max   14.6 um
+  u_core.g_qh.u_qheat.unit2                                      8 cells  mean move    2.2 um  max    5.9 um
+  u_core.g_tgt.u_tgt.g_r[0-7].pk_al                              8 cells  mean move    7.9 um  max   19.5 um
+  u_core.u_rings.g_r[0].g_on.u_ring.g_conv                      28 cells  mean move   15.0 um  max   28.4 um
+  u_core.u_rings.g_r[0].g_on.u_ring.g_conv.pk_hd                 1 cells  mean move   10.6 um  max   10.6 um
+  u_core.u_rings.g_r[2].g_on.u_ring.g_conv                      10 cells  mean move    5.4 um  max   11.2 um
+  u_core.u_rings.g_r[2].g_on.u_ring.g_conv.pk_hd                 1 cells  mean move   11.2 um  max   11.2 um
+  u_core.u_rings.g_r[6].g_on.u_ring.g_conv                       4 cells  mean move    6.3 um  max   10.8 um
+  u_core.u_rings.g_r[6].g_on.u_ring.g_conv.pk_hd                 1 cells  mean move    4.0 um  max    4.0 um
+
+## Counter-limit probe: expected frequencies with this run's wiring (scripts/probe_freq.py)
+Counter-limit probe: expected ring frequencies (ESTIMATED; see the docstring of scripts/probe_freq.py)
+
+Layout: wire capacitance per ring node from final/spef/nom/tt_um_kyrylo_nazarevych_sense.nom.spef of the run (nominal RC), fF:
+  probe 0 (3 stages):  7.50  8.48  5.20   (last node also carries the dfrtp_2 clock pin)
+  probe 1 (5 stages):  1.15  3.68  4.78  2.40  4.52   (last node also carries the dfrtp_2 clock pin)
+  probe 2 (7 stages):  1.97  4.10  2.57  5.01  0.59  3.90  4.33   (last node also carries the dfrtp_2 clock pin)
+  probe 3 (9 stages):  3.97  3.07  1.86  4.37  5.82  1.30  0.15  3.85  4.86   (last node also carries the dfrtp_2 clock pin)
+  layout factor f(layout) / f(schematic), liberty tables: tt: 0.52 0.70 0.70 0.70; ss: 0.52 0.70 0.70 0.70; ff: 0.52 0.70 0.70 0.70
+
+corner             3 st. sch / lay   5 st. sch / lay   7 st. sch / lay   9 st. sch / lay  flop limit   f(layout) / limit
+tt   25 C 1.80 V     3726 /  1953 MHz    2362 /  1653 MHz    1729 /  1216 MHz    1363 /   954 MHz    2707 MHz    0.72  0.61  0.45  0.35
+tt  -20 C 1.60 V     2798 /  1467 MHz    1768 /  1237 MHz    1292 /   909 MHz    1018 /   712 MHz    1902 MHz    0.77  0.65  0.48  0.37
+tt  -20 C 1.95 V     4421 /  2317 MHz    2782 /  1947 MHz    2029 /  1427 MHz    1597 /  1118 MHz    3239 MHz    0.72  0.60  0.44  0.35
+tt  125 C 1.60 V     2939 /  1541 MHz    1884 /  1319 MHz    1386 /   975 MHz    1097 /   767 MHz    2135 MHz    0.72  0.62  0.46  0.36
+tt  125 C 1.95 V     4194 /  2198 MHz    2663 /  1864 MHz    1951 /  1372 MHz    1540 /  1077 MHz    3177 MHz    0.69  0.59  0.43  0.34
+ss   25 C 1.80 V     2377 /  1244 MHz    1525 /  1075 MHz    1122 /   791 MHz     888 /   622 MHz    1652 MHz    0.75  0.65  0.48  0.38
+ss  -20 C 1.60 V     1685 /   882 MHz    1075 /   758 MHz     789 /   556 MHz     623 /   437 MHz    1068 MHz    0.83  0.71  0.52  0.41
+ss  -20 C 1.95 V     2937 /  1537 MHz    1865 /  1314 MHz    1366 /   963 MHz    1078 /   755 MHz    2094 MHz    0.73  0.63  0.46  0.36
+ss  125 C 1.60 V     1779 /   931 MHz    1159 /   817 MHz     860 /   606 MHz     683 /   478 MHz    1222 MHz    0.76  0.67  0.50  0.39
+ss  125 C 1.95 V     2720 /  1423 MHz    1753 /  1236 MHz    1293 /   912 MHz    1025 /   718 MHz    2002 MHz    0.71  0.62  0.46  0.36
+ff   25 C 1.80 V     5322 /  2769 MHz    3339 /  2328 MHz    2433 /  1712 MHz    1914 /  1341 MHz    4002 MHz    0.69  0.58  0.43  0.34
+ff  -20 C 1.60 V     4177 /  2174 MHz    2618 /  1825 MHz    1906 /  1341 MHz    1499 /  1051 MHz    3018 MHz    0.72  0.60  0.44  0.35
+ff  -20 C 1.95 V     6103 /  3176 MHz    3804 /  2652 MHz    2763 /  1944 MHz    2170 /  1521 MHz    4609 MHz    0.69  0.58  0.42  0.33
+ff  125 C 1.60 V     4416 /  2298 MHz    2795 /  1948 MHz    2044 /  1438 MHz    1612 /  1130 MHz    3302 MHz    0.70  0.59  0.44  0.34
+ff  125 C 1.95 V     5887 /  3063 MHz    3694 /  2575 MHz    2692 /  1894 MHz    2117 /  1484 MHz    4521 MHz    0.68  0.57  0.42  0.33
+
+Temperature and supply at the typical corner, ratio f(layout) / flop limit (3, 5, 7, 9 stages):
+   -20 C: 1.60 V 0.77 0.65 0.48 0.37   1.80 V 0.73 0.62 0.45 0.35   1.95 V 0.72 0.60 0.44 0.35
+    25 C: 1.60 V 0.75 0.64 0.47 0.37   1.80 V 0.72 0.61 0.45 0.35   1.95 V 0.70 0.59 0.44 0.34
+    85 C: 1.60 V 0.73 0.63 0.46 0.36   1.80 V 0.71 0.60 0.44 0.35   1.95 V 0.70 0.59 0.43 0.34
+   125 C: 1.60 V 0.72 0.62 0.46 0.36   1.80 V 0.70 0.60 0.44 0.35   1.95 V 0.69 0.59 0.43 0.34
+
+Fastest probe (3 stages) at the fast corner, any temperature and supply, schematic (no wiring): 6103 MHz; at the pin after / 16 and the smallest DIV setting (/ 32): 11.9 MHz (limit 33 MHz).  Into counter A / B: 381 MHz.
+Flop limit: dfxtp_1 + inv_1 without wiring (spice/results/counter.csv); the circuit-simulation agent estimated about 30 % lower on silicon.
+
+## cocotb gate-level test, as the CI gl_test runs it (powered netlist)
+cocotb gl: make rc=0 in 18 s
+check_results rc=0
+5891300.00ns WARNING  cocotb.tb                          SKIPPED at gate level: leaky nodes hold their value after the write (the cell models hold no charge)
+5891300.00ns WARNING  cocotb.tb                          SKIPPED at gate level: FLIP 0: node holds 1 / FLIP 1: node flips after the decay time (no leakage in the cell models)
+5902655.01ns WARNING  cocotb.tb                          SKIPPED at gate level: latch release from the armed state and resolution (a released cross-coupled pair has no defined outcome in the cell models (it stays unknown))
+5911430.01ns WARNING  cocotb.tb                          SKIPPED at gate level: tap positions, pre-delay select, falling-edge capture, glitch flag (they depend on the real cell delays)
+5914360.01ns WARNING  cocotb.tb                          SKIPPED at gate level: positive control of the ring probes (rings running) (a running ring is an endless loop of unit delays in the cell models)
+5928400.01ns WARNING  cocotb.tb                          SKIPPED at gate level: noisy heater, chaotic network and threshold inverter enable map (their enable is gated by the bypass, and without it their loop would run with zero delay)
+                                                        ** test.test_identity               PASS        3140.00           0.01     543760.23  **
+                                                        ** test.test_chain                  PASS       21380.00           0.09     231299.78  **
+                                                        ** test.test_counters               PASS       19960.00           0.04     491263.48  **
+                                                        ** test.test_counter_wrap           PASS     5426360.00          10.12     536258.22  **
+                                                        ** test.test_ring_bypass            PASS      407800.00           1.13     361584.03  **
+                                                        ** test.test_leaky_nodes            PASS       12660.00           0.05     253821.77  **
+                                                        ** test.test_latches                PASS       11355.00           0.03     356166.03  **
+                                                        ** test.test_oddities               PASS        2930.00           0.00    1150695.11  **
+                                                        ** test.test_delay_line             PASS        5845.00           0.01     515564.35  **
+                                                        ** test.test_stopped_clock          SKIP           0.00           0.00          -.--  **
+                                                        ** test.test_beat                   SKIP           0.00           0.00          -.--  **
+                                                        ** test.test_reset_state            PASS       11060.00           0.03     405149.86  **
+                                                        ** test.test_flops_known            PASS        2980.00           0.05      59329.89  **
+                                                        ** test.test_ring_sources           SKIP           0.00           0.00          -.--  **
+                                                        ** test.test_enable_map             PASS      100580.00           0.34     298045.61  **
+                                                        ** test.test_dividers               PASS      295860.00           0.60     493749.68  **
+                                                        ** test.test_probe_bypass           PASS      320200.00           0.70     458649.25  **
+                                                        ** test.test_probe_sources          SKIP           0.00           0.00          -.--  **
+                                                        ** test.test_probe_dividers         PASS     1363940.00           2.67     509917.23  **
+                                                        ** test.test_status_gate            PASS        9880.00           0.02     403782.39  **
+                                                        ** test.test_raw_bits               PASS        3170.00           0.00     977326.34  **
+                                                        ** test.test_aggressor              PASS       14435.00           0.04     368128.78  **
+                                                        ** test.test_beat_retiming          SKIP           0.00           0.00          -.--  **
+                                                        ** test.test_reset_short            PASS        8300.00           0.02     339686.08  **
+                                                        ** test.test_reset_clock_stopped    PASS        8530.00           0.03     339241.42  **
+                                                        ** test.test_structure              PASS         420.00           0.10       4197.22  **
+                                                        ** test.test_target_sbox            PASS       26420.00           0.13     209944.69  **
+                                                        ** test.test_target_hold            PASS       25620.00           0.10     256750.70  **
+                                                        ** test.test_target_amplifier       PASS       20265.00           0.08     268307.20  **
+                                                        ** test.test_target_no_leak         PASS       75780.00           0.39     193145.86  **
+                                                        ** test.test_dl_hold                PASS       13460.00           0.04     368855.24  **
+                                                        ** TESTS=31 PASS=26 FAIL=0 SKIP=5            8212330.03          16.82     488198.59  **
+
+## Tiny Tapeout precheck
+INFO: PDK_ROOT: /home/kyrylo_nazarevych_wsl/ttsetup/pdk
+INFO: Tech: sky130A
+INFO: using def template ../tech/sky130A/def/tt_block_1x1_pg.def
+INFO: Running magic DRC on /home/kyrylo_nazarevych_wsl/tile-sense-harden/v7d/precheck_in/tt_um_kyrylo_nazarevych_sense.gds (module=tt_um_kyrylo_nazarevych_sense)
+[INFO]: Loading tt_um_kyrylo_nazarevych_sense
+[INFO]: DRC Checking DONE (/home/kyrylo_nazarevych_wsl/tile-sense-harden/v7d/tt/precheck/reports/magic_drc.txt)
+INFO: Running klayout feol on /home/kyrylo_nazarevych_wsl/tile-sense-harden/v7d/precheck_in/tt_um_kyrylo_nazarevych_sense.gds
+INFO: Running klayout beol on /home/kyrylo_nazarevych_wsl/tile-sense-harden/v7d/precheck_in/tt_um_kyrylo_nazarevych_sense.gds
+INFO: Running klayout offgrid on /home/kyrylo_nazarevych_wsl/tile-sense-harden/v7d/precheck_in/tt_um_kyrylo_nazarevych_sense.gds
+INFO: Running klayout pin_label_purposes_overlapping_drawing on /home/kyrylo_nazarevych_wsl/tile-sense-harden/v7d/precheck_in/tt_um_kyrylo_nazarevych_sense.gds
+INFO: Running klayout zero_area on /home/kyrylo_nazarevych_wsl/tile-sense-harden/v7d/precheck_in/tt_um_kyrylo_nazarevych_sense.gds
+INFO: Running top macro name check...
+INFO: Running forbidden layer check...
+INFO: * Checking met5.drawing - 72/20
+INFO: * Checking met5.pin - 72/16
+INFO: * Checking met5.label - 72/5
+INFO: Running prBoundary check...
+INFO: Running pin check...
+INFO: * gds: /home/kyrylo_nazarevych_wsl/tile-sense-harden/v7d/precheck_in/tt_um_kyrylo_nazarevych_sense.gds
+INFO: * lef: /home/kyrylo_nazarevych_wsl/tile-sense-harden/v7d/precheck_in/tt_um_kyrylo_nazarevych_sense.lef
+INFO: * template_def: ../tech/sky130A/def/tt_block_1x1_pg.def
+INFO: * toplevel: tt_um_kyrylo_nazarevych_sense
+INFO: * uses_vapwr: False
+INFO: Running klayout nwell_urpm on /home/kyrylo_nazarevych_wsl/tile-sense-harden/v7d/precheck_in/tt_um_kyrylo_nazarevych_sense.gds
+INFO: Running klayout nwell_hvtp on /home/kyrylo_nazarevych_wsl/tile-sense-harden/v7d/precheck_in/tt_um_kyrylo_nazarevych_sense.gds
+INFO: Running klayout nwell_lvtn on /home/kyrylo_nazarevych_wsl/tile-sense-harden/v7d/precheck_in/tt_um_kyrylo_nazarevych_sense.gds
+INFO: Running Verilog syntax check on /home/kyrylo_nazarevych_wsl/tile-sense-harden/v7d/precheck_in/tt_um_kyrylo_nazarevych_sense.v
+INFO: Precheck passed for /home/kyrylo_nazarevych_wsl/tile-sense-harden/v7d/precheck_in/tt_um_kyrylo_nazarevych_sense.gds! 🎉
