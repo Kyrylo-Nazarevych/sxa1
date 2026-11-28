@@ -247,6 +247,22 @@ def target_signature(c, pins, chk, co):
         [set()] * 8)
 
 
+def target_taps(txt):
+    """Source elaboration only (in the final netlist all logic is library cells, which target_signature checks):
+    generic logic (Yosys $ cells) that reads a protected net of the side-channel target, or an assignment that copies
+    a target net to a net outside the target.  A clean target has neither: it is library cells only and has no
+    output.  Returns findings."""
+    T = "u_core.g_tgt.u_tgt."
+    hits = []
+    for m in re.finditer(r"^\s*\\\$(\w+)\b(.*?)^\s*\);", txt, re.S | re.M):
+        if T + "pk_" in m.group(2) or T + "g_s[" in m.group(2):
+            hits.append(f"generic ${m.group(1)} cell reads a target net")
+    for m in re.finditer(r"^\s*assign\s+(.*?)\s*=\s*(.*?);", txt, re.M):
+        if T in m.group(2) and T not in m.group(1):
+            hits.append(f"target net copied out of the target to {m.group(1).strip()[:60]}")
+    return [f"target nets read outside the target's own cells (source): {h}" for h in hits]
+
+
 def parse(path):
     txt = open(path).read()
     cells, pins = {}, {}
@@ -280,7 +296,7 @@ if r.returncode:
     print(r.stdout[-2000:], r.stderr[-2000:])
     sys.exit(1)
 scells, spins = parse(elab)
-sig = signature(scells, not nomd, spins)
+sig = signature(scells, not nomd, spins) + target_taps(open(elab).read())
 print(f"STRUCTURE SIGNATURE (source): {'PASS' if not sig else 'FINDINGS'}")
 for s in sig:
     print("  SIGNATURE", s)
