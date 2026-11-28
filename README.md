@@ -38,5 +38,6 @@ and calibration happen on the host.
 | `spice/` | Circuit simulations of the cells (ngspice, SKY130 models): scripts and result tables. |
 | `scripts/`, `results/` | Build, area, structural-check and fault-injection scripts; their results. |
 
-Built with LibreLane 3.0.14 through the Tiny Tapeout tools for the TTSKY26d shuttle. Final local build: 81.4 %
-utilisation, no routing, DRC, LVS or antenna errors, timing met at all corners, local precheck passed.
+Built with LibreLane 3.0.14 through the Tiny Tapeout tools for the TTSKY26d shuttle. Version 6 (this branch;
+`ARCHITECTURE.md` section 18), local build: 82.9 % utilisation, no routing, DRC, LVS or antenna errors, timing met
+at all corners, local precheck passed. Version 5 (81.4 %) is at the tag `v5-verified`.

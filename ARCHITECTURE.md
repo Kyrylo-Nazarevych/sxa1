@@ -352,3 +352,111 @@ Figures from the agents' runs; the lead read `results\layout_v5.txt`, `results\a
 **Not established.** Whether the platform's CI accepts `ERROR_ON_SYNTH_CHECKS: false` and reproduces this layout with its own tool version **(DON'T KNOW: one CI run)**. The fallback build is ready if it refuses the setting.
 
 **Lead's own check of version 5 (27 Nov 2026, from a fresh copy of commit `9a2d842`).** The platform's cocotb test at RTL: 22 pass, 2 skipped, 0 fail. Five faults the lead planted, each caught: counter C clocked by a ring instead of the board clock; one more bidirectional pin driven as output; the Galois ring enabled by the wrong chain bit; the leaky-node flip not delayed after the write; the two divided outputs swapped on the pins. Final netlists counted: main build 12 `einvp_8` + 12 `einvn_8` (quiet heaters), 64 `einvp_1`, 10 `inv_8` ring loads; fallback build 0 heater cells, otherwise the same. Not re-run by the lead: the layout builds, the gate-level test, the precheck.
+
+## 18. Version 6 (branch `v6`) — supersedes section 17 where they differ
+
+Owner's decision, built and checked by an agent on the branch `v6`; the verified version 5 stays at the tag
+`v5-verified`. Figures from that agent's runs (`results/areas_v6.txt`, `results/layout_v6.txt`,
+`results/layout_v6_fallback.txt`, `results/mutation_v6.txt`, `results/probe_freq_v6.txt`); the lead has not
+re-checked them yet. Pin, chain and read map: `docs/REGISTERS.md` (sections 2, 3 and 7 carry the changes).
+
+**What changed.**
+
+1. **Counter C and the on-chip statistics mode removed.** The host or FPGA knows the gate length and counts 1s and
+   transitions from the RAW pin (beat flop, RAW_SEL = 1). Counters A and B, the board clock / 2 source, their gate
+   synchronisers and the beat flop with its two retiming flops stay; the beat flop's previous-sample flop and the
+   statistics sample flops are gone; counter source 31 now reads 0 on both channels.
+   **Status bit 1** is the gate as **counter A's synchroniser** sees it (the second of its two flops). Chosen over a
+   new two-flop synchroniser on the board clock because it costs nothing, it tells the host exactly when counter A
+   has stopped (read A once bit 1 has fallen, even with a slow source) and it works with the board clock stopped
+   (quiet mode), where a board-clock synchroniser would freeze. Its limit: it does not move while counter A has no
+   running source.
+2. **64 leaky nodes**, 16 of each of the four variants, all written from the one write pin, with the synchronised
+   flip of version 5. Each group of 8 nodes (one read byte) has its own write-enable buffer (`buf_2`) and data
+   inverter (`inv_2`), 8 writer pins per driver. Measured slew at the writer pins, slow corner (ss, 100 °C, 1.60 V,
+   maximum RC), OpenSTA on the extracted layout: at most 0.297 ns (fallback 0.261 ns) against the 0.75 ns limit; the
+   flow does not touch these protected nets **(VERIFIED by the agent: `scripts/leak_slew.sh`, structural check)**.
+3. **GHz counter-limit probe** (`sp_probe`, `sp_probes`): four rings of 3, 5, 7 and 9 inverting stages, each followed
+   by a ripple divider of four toggle flops (divide by 16) on counter sources 27-30; enables on chain bits 56-59, the
+   bits that had no effect in version 5, asynchronously reset and forced off while `rst_n` is low.
+   - Ring: stage 1 the enable NAND (`nand2_2`: feedback and run = enable and not bypass), stage 2 a bypass NAND
+     (`nand2_2`, other input !(board clock / 2 and bypass and enable)), then `inv_2` stages. In bypass the loop is
+     open and the ring is a delay line driven by the board clock / 2 as for the other rings, but only while the
+     probe's own enable is on, so a gate-level test can tell the four probes apart (deviation: the other rings pass
+     the clock in bypass whatever their enable).
+   - Device under test: the first divider flop, a `dfrtp_2`, clocked straight from the ring's last node, with an
+     `inv_1` toggle inverter (as in the simulated `dfxtp_1` + `inv_1` stage). A reset-type flop because its clock
+     does not run during reset and the platform's gate-level test needs every flop known; `dfrtp_2` because counters
+     A and B are built from it (synthesis excludes `dfrtp_1`), so the probe measures the counters' own flop. The
+     other three divider stages are the same cell. Every ring and divider cell and net is protected (`pk_`); the
+     structural signature checks the loop, the tap and the divider chain.
+   - `inv_2` / `nand2_2` rather than `inv_4` / `nand2_4`: 80 µm² less and about half the current; in simulation
+     both ladders straddle the flop limit alike.
+4. **Read map** (contiguous): 0 identity, 1 version, 2 status, 3-6 counters A and B, 7-9 delay-line taps (v5: 9-11),
+   10-17 leaky nodes (v5: 12-17; variant v in bytes 10 + 2v and 11 + 2v), 18-22 latches and 23 oddities (unchanged),
+   24-31 zero. **Version byte 0x64** (fallback 0x6C), so a host can tell this map from version 5's 0x34.
+5. `SP_CHAOS_ODD` (not submitted) now builds without the probe, since the oddities own chain bits 56-62.
+
+**Expected probe frequencies** **(ESTIMATED: `scripts/probe_freq.py`; stage delays of the simulated `inv_2` rings
+with a `nand2_2` enable gate, two NAND stages per probe; the probe's own wiring from the main build's extracted
+parasitics plus the flop's clock pin, through the liberty delay tables (factor 0.73 to 0.81); flop limit = the
+simulated `dfxtp_1` + `inv_1` toggle stage without wiring)**:
+
+| Corner (25 °C, 1.8 V) | 3 stages | 5 stages | 7 stages | 9 stages | Flop limit |
+|---|---|---|---|---|---|
+| Typical | 2.75 GHz (1.02) | 1.87 GHz (0.69) | 1.40 GHz (0.52) | 1.06 GHz (0.39) | 2.71 GHz |
+| Slow | 1.78 GHz (1.08) | 1.21 GHz (0.74) | 0.91 GHz (0.55) | 0.69 GHz (0.42) | 1.65 GHz |
+| Fast | 3.88 GHz (0.97) | 2.62 GHz (0.66) | 1.97 GHz (0.49) | 1.49 GHz (0.37) | 4.00 GHz |
+
+(In brackets: ring frequency / flop limit.) Without wiring the rings run 1.23 to 1.37 times faster (typical: 3.73,
+2.36, 1.73, 1.36 GHz).
+
+- The ladder lies across the flop limit at every corner because ring and flop slow down together: 3 stages at or
+  just above the simulated limit, 5 stages at 0.65-0.8 of it, 7 and 9 stages at about 0.5 and 0.4. With the flop
+  about 30 % slower on silicon (the simulation agent's estimate), 3 stages is well beyond the limit and 5 stages
+  near it. Temperature and supply move the ratio by a few per cent (typical corner: 3 stages 1.09 at -20 °C and
+  1.60 V, 0.97 at 125 °C and 1.95 V).
+- Reading it: the 7- and 9-stage probes, which should divide correctly everywhere, give the stage delay;
+  extrapolated to 5 and 3 stages they say what those should count; where a probe's count falls off that line, its
+  first flop no longer divides correctly. The placement is not steered: the 3- and 5-stage rings and their flop
+  differ in wiring (taken into account above), so the extrapolation carries the wiring estimate's uncertainty.
+- Divided outputs: at most about 6.1 GHz (3 stages, fast corner, cold, 1.95 V, without wiring) gives 381 MHz into
+  counter A or B and 11.9 MHz on a DIV pin at its smallest setting, under the 33 MHz pad limit.
+- A running probe switches at GHz and draws a few tenths of a milliampere **(ESTIMATED: about half the simulated
+  `inv_4` noisy heater ring's 0.42 mA)**: one at a time, and off for quiet measurements.
+
+**Build.**
+
+| | Main build | Fallback (no quiet heaters) |
+|---|---|---|
+| Flattened synthesis | 11,510 µm² (v5 10,966) | 10,774 µm² (v5 10,282) |
+| Utilisation | 82.9 % (v5 81.4 %) | 78.8 % (v5 77.6 %) |
+| Routing, Magic DRC, LVS, antenna | 0 | 0 |
+| Setup slack, slow corner | +3.04 ns | +2.92 ns |
+| Hold slack, fast corner | +0.123 ns | +0.159 ns |
+| Max-slew warnings, slow corner | 167 (v5 182) | 77 (v5 127) |
+| Structural check and signature | pass | pass |
+| Local precheck | passed | passed |
+| cocotb, RTL / gate level, in the form the platform's CI runs | 24 pass + 2 skipped / 21 pass + 5 skipped | same |
+
+- Per block against version 5 (hierarchical synthesis): counter C −609, statistics and beat flop −99, oscillator
+  multiplexers +73, leaky nodes +295, probe +671 µm²; flattened +544 µm².
+- The remaining slew warnings are on flow-inserted fan-out buffers, inside protected rings (ring 6, Galois head) and
+  on counter A's multiplexer output (0.765 ns, synthesised: the probes added four inputs).
+- Placement: thermometer pair (inverter ring 0 / NAND4 ring 2) centroids 9.1 µm apart (v5 8.8 µm; fallback 5.1 µm,
+  v5 2.4 µm); NAND4 and NOR4 rings 3.3 µm (v5 2.5 µm); quiet heater groups at 25.0, 77.6 and 135.4 µm (v5 23.9, 77.9,
+  135.6). The steered-placement list is the one of version 5 (instance names unchanged); the probe rings sit 62 to
+  113 µm from the thermometer pair.
+- Fault injection (`results/mutation_v6.txt`): the 22 version-5 faults that still apply (M11 left with the
+  statistics mode, M12 adapted) and 11 new ones for the probe, the 64 leaky nodes and status bit 1 (probe tap moved,
+  probe enable on the wrong bit, missing divider stage, leaky read bits swapped, extra 16 nodes not written, status
+  bit 1 from counter B or from the pin, probe not stopped by the bypass, probe outputs swapped, bypass not gated by
+  the enable, a leaky group's write enable miswired): all 33 caught by at least one of the RTL test, the cell-model
+  run and the structural signature. The probe tap, like the leaky readers and the Galois taps, is visible only to
+  the signature.
+- The platform's CI on commit `821c45b` (the RTL, tests and flow configuration of this section; later commits add
+  documentation and result files only): gds, precheck, gl_test, viewer, test and docs all succeeded.
+
+**Not established.** Whether the probe's first flop fails where expected, and how it fails, is the experiment
+**(DON'T KNOW until silicon)**. The probe frequencies rest on simulated stage delays and a liberty-table wiring
+estimate **(ESTIMATED)**.
