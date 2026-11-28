@@ -19,7 +19,7 @@
 //   SP_NAGE=<n>      : number of ageing rings built: 2 (pair 0/1 only, the v7 default: with both pairs the layout
 //                      reached 85.1 % utilisation, above the 84 % limit) or 4 (both pairs, as in v6)
 //   SP_HOLD=<0|1>    : DL_HOLD (chain bits 62:61, read byte held at a delay-line tap byte) built or not; default 0:
-//                      with it the layout reached 84.5 % utilisation (ARCHITECTURE.md section 19)
+//                      with it the layout reached 84.65 % utilisation, without it 84.44 % (ARCHITECTURE.md section 19)
 `timescale 1ns / 1ps
 `default_nettype none
 `ifndef SP_PHASE

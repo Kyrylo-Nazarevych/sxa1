@@ -7,9 +7,10 @@
 // 1s and transitions from the RAW pin); 64 leaky nodes (16 per variant); the GHz counter-limit probe (sp_probe).
 // v7 (owner's decision): rings 14 and 15 removed (counter codes 16 and 17 count 0, chain bits 33 and 34 have no
 // effect); ageing pair 2/3 removed because the layout with both pairs exceeded 84 % utilisation (codes 20 and 21
-// count 0, chain bits 37 and 38 have no effect); a side-channel target for a key-recovery experiment (sp_target: two PRESENT S-boxes into an 8-bit register
-// R, R never observable, a switchable leak amplifier; enables on chain bits 60 and 54); DL_HOLD (bits 62:61) holds the
-// read byte at a delay-line tap byte so the host can stream the taps while ui_in carries the target's input.
+// count 0, chain bits 37 and 38 have no effect); a side-channel target for a key-recovery experiment (sp_target: two
+// PRESENT S-boxes into an 8-bit register R, R never observable, a switchable leak amplifier; enables on chain bits 60
+// and 54); the option DL_HOLD (bits 62:61, EN_HOLD / define SP_HOLD, not in the submitted build) holds the read byte
+// at a delay-line tap byte so the host can stream the taps while ui_in carries the target's input.
 `timescale 1ns / 1ps
 `default_nettype none
 
@@ -442,8 +443,9 @@ module sp_core #(
   // reconfiguration is quiet and R depends only on the inputs given while the target runs); leak amplifier bit 54
   wire        tgt_en   = cfg[60] & ~rst & ~cfg_sh;
   wire        amp_en   = cfg[54] & ~rst;
-  // v7 DL_HOLD (bits 62:61): 1, 2, 3 hold the read byte at the delay-line tap bytes 7, 8, 9 whatever RADDR is, so
-  // the host can stream the taps while ui_in carries the target's input; not while the chain shifts (read-back)
+  // v7 DL_HOLD (bits 62:61; only with EN_HOLD, off in the submitted build): 1, 2, 3 hold the read byte at the
+  // delay-line tap bytes 7, 8, 9 whatever RADDR is, so the host can stream the taps while ui_in carries the target's
+  // input; not while the chain shifts (read-back)
   wire [1:0]  dl_hold  = cfg[62:61] & {2{(EN_TGT != 0) && (EN_HOLD != 0)}};
   wire [4:0]  raddr_e  = ((dl_hold != 2'd0) && !cfg_sh) ? (5'd6 + {3'd0, dl_hold}) : raddr;
 

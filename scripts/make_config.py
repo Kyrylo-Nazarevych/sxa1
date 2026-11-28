@@ -9,11 +9,14 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 
 
 def placements(noqh):
-    gpl = os.environ.get("GPL_DEF")   # global-placement DEF of a run of the same netlist (scripts/manual_place.py)
-    tgt = os.environ.get("TGT_DEF")   # v7: global-placement DEF of a v7 run, for the side-channel target's steering
+    # global-placement DEF of a run of the same netlist (scripts/manual_place.py); v7: the fallback config may take
+    # the DEF of a fallback run (GPL_DEF_FB, TGT_DEF_FB), since its netlist (no quiet heaters) places differently
+    gpl = (noqh and os.environ.get("GPL_DEF_FB")) or os.environ.get("GPL_DEF")
+    tgt = (noqh and os.environ.get("TGT_DEF_FB")) or os.environ.get("TGT_DEF")   # v7: for the target's steering
     args = [sys.executable, os.path.join(ROOT, "scripts", "manual_place.py"), "4"] + (["noqh"] if noqh else []) + \
         ([f"gpl={gpl}"] if gpl else []) + ([f"tgt={tgt}"] if tgt else []) + \
-        (["tgtblock"] if os.environ.get("TGT_BLOCK") else [])
+        (["tgtblock"] if os.environ.get("TGT_BLOCK") else []) + \
+        ([f"spread={os.environ['SPREAD']}"] if os.environ.get("SPREAD") else [])
     return json.loads(subprocess.run(args, capture_output=True, text=True, check=True).stdout)["MANUAL_GLOBAL_PLACEMENTS"]
 
 
@@ -78,10 +81,10 @@ def write(path, fallback):
     k("ERROR_ON_LINTER_ERRORS", False)
     c("Steered placement (scripts/manual_place.py, v5 method): ring 0 (inverter) kept where global placement puts it,"
       " the NAND4 ring 2 and NOR4 ring 6 cells interleaved beside its cells; heater groups near / mid / far. Coordinates"
-      " from the global placement (step 24) of run " + os.environ.get("GPL_RUN", "(fixed block)") + "." +
+      " from the global placement of run " + ((fallback and os.environ.get("GPL_RUN_FB")) or os.environ.get("GPL_RUN", "(fixed block)")) + "." +
       ((" v7: the side-channel target's eight amplifier dummy loads about 110 um from the amplifier drivers (long"
-        " amplifier wires; the target itself is not steered); driver positions from the global placement of run " +
-        os.environ.get("TGT_RUN", "?") + ".") if os.environ.get("TGT_DEF") else ""))
+        " amplifier wires; the target itself is not steered); driver positions from the same global placement.")
+       if os.environ.get("TGT_DEF") else ""))
     k("MANUAL_GLOBAL_PLACEMENTS", placements(fallback))
     c("Below: the Tiny Tapeout template's fixed settings, unchanged.")
     for key, val in [("RUN_KLAYOUT_XOR", 0), ("RUN_KLAYOUT_DRC", 0), ("DESIGN_REPAIR_BUFFER_OUTPUT_PORTS", 0),

@@ -12,7 +12,9 @@
    - every group of hand-cell pins that shares one net in the source still shares one net;
    - every net that carries a protected (pk_*) pin has no extra pins in the final netlist (inserted buffers,
      diodes, tie cells, resizer cells); extra pins are listed;
-   - protected nets with several drivers (fighting drivers, comparator) keep all of them.
+   - protected nets with several drivers (fighting drivers, comparator) keep all of them;
+   - v7: the side-channel target's structure (target_signature); antenna diodes on its amplifier's dummy wires are
+     allowed and counted, on any other protected net they are findings.
 """
 import hashlib, os, re, subprocess, sys, tempfile
 from collections import defaultdict
